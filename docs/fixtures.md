@@ -20,9 +20,10 @@ files attached to program cases.
   Compare ordered host events, final state, and any expected tool calls.
   Use fake tools so the suite stays offline.
 
-Run `python -m pytest tests/test_conformance.py` for the first three tree
-comparisons. The current adapter compares trees and exercises prefixes for
-that subset. Expand it to cover canonical errors, state, edits, validation,
-and interactions as the corresponding features land. Follow the
+Run `python -m pytest tests/test_conformance.py` to compare 36 program
+checkpoints and exercise every character prefix of all 58 program inputs.
+The adapter checks final trees, errors, state, unresolved names, orphans,
+and completion metadata. Add edit patches, tree serialization, validation
+rules, and interaction playback as those features land. Follow the
 [upstream fixture guide](https://github.com/thesysdev/openui/blob/cb7413a67678fe60e15bc679c38d7d163f701c7b/spec/fixtures/1.0/README.md)
 when adding each comparison.

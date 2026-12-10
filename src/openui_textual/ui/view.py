@@ -5,12 +5,14 @@ from __future__ import annotations
 from textual.containers import Vertical
 from textual.widgets import Static
 
-from openui_textual.lang.evaluator import Node, evaluate
+from openui_textual.lang.evaluator import analyze
+from openui_textual.lang.library import Library
 from openui_textual.lang.parser import parse
+from openui_textual.lang.values import Node
 
 
-def _text(node: Node, index: int) -> str:
-    value = node.args[index] if index < len(node.args) else None
+def _text(node: Node, prop: str) -> str:
+    value = node.props.get(prop)
     return value if isinstance(value, str) else ""
 
 
@@ -38,10 +40,7 @@ class _Component(Vertical):
         if node == self._rendered:
             return
         if node.name in {"Stack", "Card"}:
-            direction_index = 1 if node.name == "Stack" else 2
-            self.styles.layout = (
-                "horizontal" if _text(node, direction_index) == "row" else "vertical"
-            )
+            self.styles.layout = "horizontal" if _text(node, "direction") == "row" else "vertical"
             await self.reconcile(node.children)
         else:
             await self._update_text(node)
@@ -50,12 +49,13 @@ class _Component(Vertical):
     async def _update_text(self, node: Node) -> None:
         if not self._title.is_mounted:
             await self.mount(self._title)
-        caption = _text(node, 0) if node.name in {"CardHeader", "TextContent"} else f"[{node.name}]"
-        self._title.update(caption)
+        text_prop = {"CardHeader": "title", "TextContent": "text"}
+        prop = text_prop.get(node.name)
+        self._title.update(_text(node, prop) if prop is not None else f"[{node.name}]")
         if node.name == "CardHeader":
             if not self._subtitle.is_mounted:
                 await self.mount(self._subtitle)
-            subtitle = _text(node, 1)
+            subtitle = _text(node, "subtitle")
             self._subtitle.update(subtitle)
             self._subtitle.display = bool(subtitle)
 
@@ -80,8 +80,9 @@ class _Component(Vertical):
 class OpenUIView(Vertical):
     """Feed model chunks on the Textual event loop after mounting the view."""
 
-    def __init__(self) -> None:
+    def __init__(self, library: Library | None = None) -> None:
         super().__init__()
+        self.library = library if library is not None else Library.default()
         self._source = ""
         self._surface = _Component("Stack")
 
@@ -97,5 +98,6 @@ class OpenUIView(Vertical):
         self._source = ""
 
     async def _render_program(self, *, partial: bool) -> None:
-        node = evaluate(parse(self._source, partial=partial).statements)
+        result = parse(self._source, partial=partial)
+        node = analyze(result, self.library, partial=partial).root
         await self._surface.reconcile(((0, node),) if node is not None else ())

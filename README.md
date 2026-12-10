@@ -8,14 +8,19 @@ After installing from this checkout, run:
 
 ```sh
 openui-textual replay examples/dashboard.oui --cps 60
-openui-textual check examples/dashboard.oui
+openui-textual check examples/dashboard.oui --json
 ```
 
 The dashboard builds as the recorded program streams. Press `q` to exit. This
-preview supports `Stack`, `Card`, `CardHeader`, and `TextContent` with forward
-references. Replay runs offline without an API key. The checker covers the
-supported syntax. Full schema validation and interactive components are in
-development.
+preview renders `Stack`, `Card`, `CardHeader`, and `TextContent` as native
+widgets. Replay runs offline without an API key.
+
+`check` evaluates the program and reports component validation errors with
+statement names and property paths. Its JSON output includes the evaluated
+tree, state defaults, unresolved references, and orphan statements. Both
+commands accept `--library PATH` to use a different LibrarySpec. See the
+[build notes](docs/build.md#4-parser-and-library-validation) for the current
+language coverage.
 
 ## Develop locally
 

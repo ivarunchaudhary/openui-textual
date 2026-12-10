@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,7 +13,8 @@ from textual.app import App, ComposeResult
 from textual.containers import VerticalScroll
 from textual.widgets import Footer, Static
 
-from .lang.evaluator import evaluate
+from .lang.evaluator import analyze, summarize
+from .lang.library import Library
 from .lang.parser import parse
 from .ui.view import OpenUIView
 
@@ -26,11 +28,11 @@ class ReplayApp(App[None]):
     """
     BINDINGS = [("q", "quit", "Quit")]
 
-    def __init__(self, program: str, cps: int) -> None:
+    def __init__(self, program: str, cps: int, library: Library | None = None) -> None:
         super().__init__()
         self._program = program
         self._cps = cps
-        self._view = OpenUIView()
+        self._view = OpenUIView(library)
         self._status = Static("Streaming…", id="replay-status")
 
     def compose(self) -> ComposeResult:
@@ -65,24 +67,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     replay = commands.add_parser("replay", help="Stream a recorded OpenUI Lang program")
     replay.add_argument("file", type=Path)
     replay.add_argument("--cps", type=_positive_int, default=60)
-    check = commands.add_parser("check", help="Check a program against the supported syntax")
+    check = commands.add_parser("check", help="Check a program against a LibrarySpec")
     check.add_argument("file", type=Path)
+    check.add_argument("--library", type=Path, help="Read a custom LibrarySpec JSON file")
+    check.add_argument("--json", action="store_true", help="Print the evaluation as JSON")
+    replay.add_argument("--library", type=Path, help="Read a custom LibrarySpec JSON file")
     args = parser.parse_args(argv)
     try:
         program = args.file.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
+        library = Library.from_spec_file(args.library) if args.library else Library.default()
+    except (OSError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1
     if args.command == "replay":
-        ReplayApp(program, args.cps).run()
+        ReplayApp(program, args.cps, library).run()
         return 0
-    result = parse(program)
-    for problem in result.errors:
-        print(problem, file=sys.stderr)
-    if result.errors:
-        return 1
-    if evaluate(result.statements) is None:
-        print("No renderable root", file=sys.stderr)
-        return 1
-    print("Program is renderable by the static preview")
-    return 0
+    parsed = parse(program)
+    result = analyze(parsed, library)
+    valid = not any(error.severity != "warning" for error in result.errors)
+    if args.json:
+        print(json.dumps(summarize(parsed, result), indent=2))
+    else:
+        for issue in result.errors:
+            print(json.dumps(issue.as_dict()), file=sys.stderr)
+        if valid:
+            print("Program passed validation")
+    return 0 if valid else 1

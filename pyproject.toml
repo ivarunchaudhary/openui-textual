@@ -29,7 +29,6 @@ include = [
   "/examples",
   "/project.md",
   "/prompts",
-  "/specs",
   "/src",
   "/tests",
   "/uv.lock",
