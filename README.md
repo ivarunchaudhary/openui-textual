@@ -1,44 +1,82 @@
-# openui-textual
+# OpenUI Textual
 
-Stream OpenUI Lang into native terminal widgets with Python and Textual.
+Stream OpenUI Lang from an AI model into native Python terminal widgets.
 
-## Try the static replay
+**OpenUI Lang 1.0 fixtures · 59/59 program and validation cases · 12/12 interaction cases.** The conformance tests run in CI. [Fixture guide](docs/fixtures.md)
 
-After installing from this checkout, run:
+![Dashboard appearing as OpenUI Lang streams into the terminal](docs/media/dashboard.gif)
+
+[Watch the buildathon demo](docs/media/buildathon-demo.mp4).
+
+## Quick start
+
+Requires Python 3.10 or later. Install from a checkout of this repository.
 
 ```sh
-openui-textual replay examples/dashboard.oui --cps 60
-openui-textual check examples/dashboard.oui --json
+python -m pip install .
+openui-textual replay dashboard
+openui-textual replay settings
+openui-textual replay tickets
 ```
 
-The dashboard builds as the recorded program streams. Press `q` to exit. This
-preview renders `Stack`, `Card`, `CardHeader`, and `TextContent` as native
-widgets. Replay runs offline without an API key.
+All three demos work offline. In **tickets**, use the queue selector to reload the table, switch to the priority chart, or enter a title and press **Create ticket** to run a mutation and refresh the queue. The demo uses an in-memory ticket store. Press **F6** to change the replay theme and **Ctrl+Q** to quit. Pass `--inspect` to see state, the component tree, and diagnostics.
 
-`check` evaluates the program and reports component validation errors with
-statement names and property paths. Its JSON output includes the evaluated
-tree, state defaults, unresolved references, and orphan statements. Both
-commands accept `--library PATH` to use a different LibrarySpec. See the
-[build notes](docs/build.md#4-parser-and-library-validation) for the current
-language coverage.
+```sh
+openui-textual check examples/dashboard.oui --json
+openui-textual replay examples/tickets.oui --demo-tools --cps 120
+```
+
+`check` reports the evaluated tree, diagnostics, unresolved references, and orphan statements. Both commands accept `--library PATH` for a custom LibrarySpec.
+
+## Live chat
+
+```sh
+openui-textual chat --base-url https://api.openai.com/v1 --model YOUR_MODEL
+```
+
+Set `OPENAI_API_KEY` in the environment for endpoints that require authentication. The command uses the bundled, officially generated system prompt and paired LibrarySpec, the same prompt and schema format used by OpenUI's web tooling. Provide both `--library` and `--prompt` for a custom pairing. Prefix a message with `/edit ` to update the current UI. Chat can make one repair request for a renderable response with validation errors.
+
+## Embed in a Textual app
+
+```python
+from openui_textual import OpenUIView
+
+async def list_tickets(args):
+    return {"rows": [{"id": "T-1", "status": args["status"]}]}
+
+view = OpenUIView(tool_provider={"list_tickets": list_tickets})
+
+# After mounting the view in a Textual app
+# await view.feed(chunk)
+# await view.end_stream()
+```
+
+See [the complete Textual host example](examples/tools_demo.py). Providers can be synchronous or asynchronous. The host supplies callbacks for action events and diagnostics and can register component factories by LibrarySpec component name. Use `Library.from_spec_file(path)` to load a different schema.
+
+```text
+Model or file → Stream → Runtime → component tree → Textual
+                            ↕                          │
+                      tool/event host ←──── input and actions
+```
+
+| Feature | Implementation |
+| --- | --- |
+| Streaming | Cached statement parsing, pending recovery, keyed widget updates |
+| Reactivity | State, two-way input and select bindings, field validation, action plans |
+| Tools | Query dependencies and timed refresh, mutations, stale-result rejection |
+| Editing and functions | Completed patches, tree serialization, built-ins and registered Python callables |
+| Widget coverage | Stack, Card, CardHeader, TextContent, Callout, Tag, Form, FormControl, Input, Select, Button, Buttons, Tabs, Table, BarChart, LineChart, and PieChart as a horizontal bar chart |
+
+Components outside the native mapping appear in a labeled container with any renderable children. General layout props and chart styling have partial coverage. Locale sorting uses Unicode collation keys, so ordering can differ from ECMAScript for some scripts. The core returns action events to the host. The chat example displays URL events and handles conversation events.
 
 ## Develop locally
 
-Use Python 3.10 or later. From the project directory:
-
 ```sh
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install -e '.[dev]'
-ruff check .
-mypy src tests
-python -m pytest
-python -m build
+uv sync --extra dev
+uv run ruff check .
+uv run mypy src tests examples
+uv run pytest
+uv build
 ```
 
-See the [build notes](docs/build.md) for implementation checkpoints,
-[fixture guide](docs/fixtures.md) for conformance work, and
-[project brief](project.md) for the buildathon plan.
-
-The upstream OpenUI fixtures and generated library assets are provided under
-the [OpenUI MIT license](LICENSE-openui).
+See [build notes](docs/build.md) for implementation checkpoints and [release notes](docs/release.md) for the demo and packaging handoff. The upstream OpenUI fixtures and generated library assets are provided under the [OpenUI MIT license](LICENSE-openui). The Python renderer was built for Burn The Chat.

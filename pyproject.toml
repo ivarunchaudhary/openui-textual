@@ -10,13 +10,22 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE*"]
-dependencies = ["textual>=1.0"]
+dependencies = [
+    "httpx>=0.27",
+    "textual>=8.0",
+    "textual-plotext>=1.0",
+]
 
 [project.optional-dependencies]
-dev = ["build>=1.2", "mypy>=1.14", "pytest>=8", "ruff>=0.9"]
+dev = ["build>=1.2", "mypy>=1.14", "pytest>=8", "pytest-textual-snapshot>=1.0.0", "ruff>=0.9"]
 
 [project.scripts]
 openui-textual = "openui_textual.cli:main"
+
+[tool.hatch.build.targets.wheel.force-include]
+"examples/dashboard.oui" = "openui_textual/examples/dashboard.oui"
+"examples/settings.oui" = "openui_textual/examples/settings.oui"
+"examples/tickets.oui" = "openui_textual/examples/tickets.oui"
 
 [tool.hatch.build.targets.sdist]
 include = [

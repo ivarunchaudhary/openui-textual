@@ -1,0 +1,24 @@
+OpenUIView { height: auto; }
+OpenUIView .openui-status { color: $text-muted; height: auto; }
+OpenUIView .openui-inspector {
+    color: $text-muted;
+    border: round $accent-muted;
+    padding: 0 1;
+    margin-bottom: 1;
+}
+_OpenUIComponent { height: auto; }
+_OpenUIComponent.openui-row > _OpenUIComponent { width: 1fr; }
+_OpenUIComponent.openui-card {
+    border: round $accent;
+    padding: 0 2 1 2;
+    margin-bottom: 1;
+}
+_OpenUIComponent.openui-callout { border-left: thick $warning; padding: 0 1; }
+_OpenUIComponent.openui-tag { color: $accent; text-style: bold; }
+_OpenUIComponent .openui-headline { text-style: bold; }
+_OpenUIComponent .openui-secondary { color: $text-muted; }
+_OpenUIComponent .openui-error { color: $error; }
+_OpenUIComponent Button, _OpenUIComponent Input, _OpenUIComponent Select { margin-bottom: 1; }
+_OpenUIComponent DataTable { height: auto; max-height: 18; margin-bottom: 1; }
+_OpenUIComponent TabbedContent, _OpenUIComponent TabPane { height: auto; }
+_OpenUIComponent PlotextPlot { height: 12; }

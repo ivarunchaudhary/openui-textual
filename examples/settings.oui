@@ -1,0 +1,7 @@
+$channel = "email"
+root = Stack([settings])
+settings = Card([heading, channel, status, reset])
+heading = CardHeader("Notification settings", "Changes stay local to this terminal session")
+channel = Select("channel", [SelectItem("email", "Email"), SelectItem("sms", "SMS"), SelectItem("off", "Off")], "Choose a channel", null, $channel)
+status = TextContent($channel == "off" ? "Notifications paused" : "Sending updates by " + $channel)
+reset = Button("Reset preferences", @Reset($channel), "secondary")

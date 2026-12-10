@@ -7,5 +7,3 @@
   The recorded replay can be evaluated independently.
 - Is the PyPI package name available at publication time? Verify before
   release.
-- Which Textual chart implementation supports the planned chart types?
-  Check compatibility when adding chart components.

@@ -1,0 +1,2 @@
+# Rich emits insignificant trailing spaces in generated terminal snapshots.
+tests/__snapshots__/**/*.raw whitespace=-blank-at-eol

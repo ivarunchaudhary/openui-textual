@@ -28,6 +28,7 @@ JS
   "$export_dir/library.mjs" --export openuiLibrary --no-interactive \
   --out "$export_dir/system-prompt.txt"
 cp "$export_dir/system-prompt.txt" prompts/system-prompt.txt
+cp prompts/system-prompt.txt src/openui_textual/specs/system-prompt.txt
 cp "$export_dir/system-prompt.spec.json" src/openui_textual/specs/openui-library.spec.json
 ```
 
@@ -41,7 +42,7 @@ Run `openui-textual replay examples/dashboard.oui --cps 60` after the
 The evaluator omits unresolved children, and Textual updates mounted
 children by source slot and component type. Tests cover partial strings,
 forward references, insertion order, and the identity of an existing
-widget. Replay currently reparses the accumulated source on each chunk.
+widget. At this stage replay reparsed the accumulated source on each chunk.
 
 ### Verification
 
@@ -72,17 +73,46 @@ wheel by installing it into a fresh virtual environment and running
 - The 102 tests and strict mypy pass on Python 3.10 and 3.13. The wheel
   includes the default schema and runs `check` in an isolated environment.
 
-## 5. Continue implementation
+## 5. Streaming and the reactive runtime
 
-1. Cache completed statements and evaluate the pending tail against them.
-   Extend streaming tests to verify reconciliation when a late fence changes
-   the prepared program and replace slot-based identity for dynamic children.
-2. Add runtime bindings, native interactive widgets, action plans, and
-   the reactive runtime. Keep effects in the host and add interaction tests.
-3. Implement editing and round-trip serialization. Expand the program
-   runner to cover the outstanding cases.
-4. Build live chat and the submission demo after the offline replay and
-   conformance checks are stable.
+- `lang/stream.py` caches completed statements and reparses the pending tail.
+  It resets the cache when fenced source replaces the previously parsed prefix.
+- `lang/runtime.py` owns program state, form state, query results, and action
+  plans. It emits `Fetch`, `Wake`, and `Event` effects. Hosts call `complete`
+  or `wake` to resume execution. Failed mutations stop their action plans and
+  superseded requests cannot overwrite current query values.
+- `lang/editing.py` merges a completed patch, retains reachable definitions,
+  and serializes programs or evaluated trees. Python functions can be registered
+  by name alongside their LibrarySpec parameters and return schema.
+- Run `uv run pytest tests/test_conformance.py tests/test_runtime.py` to verify
+  prefix equivalence, all pinned fixtures, dependency cycles, timers, and stale
+  results.
 
-See [open questions](../OPEN_QUESTIONS.md) for decisions that still need
-verification.
+## 6. Native Textual interactions and demos
+
+- `OpenUIView` updates widgets by statement identity and component path.
+  A row produced by `@Each` can use its record's `id` to preserve identity
+  across reordering. Bound controls update in place, even when other widgets
+  arrive or queries refresh.
+- The offline ticket demo ships a selectable queue, a table and chart, and a
+  form that calls an in-memory mutation and reloads the table. Settings shows
+  reactive text and reset. Dashboard shows streaming cards, table, and chart.
+- `uv run pytest tests/test_replay.py tests/test_ui_snapshots.py` exercises
+  native interactions and compares mid-stream and final snapshots. Update
+  snapshots for deliberate UI changes with `uv run pytest --snapshot-update
+  tests/test_ui_snapshots.py`.
+
+## 7. Live chat and distribution
+
+- The chat command sends the bundled OpenUI system prompt to an
+  OpenAI-compatible chat-completions endpoint. It coalesces deltas at about
+  30 updates per second, preserves the previous program if a stream fails,
+  and can send validation diagnostics for one repair attempt.
+- Wheels include the paired prompt and schema, the Textual stylesheet, and
+  all three offline programs. From a clean environment, install the wheel
+  and run `openui-textual check dashboard` and `openui-textual check tickets`.
+- The completed suite passes 152 tests and strict mypy on Python 3.10–3.13.
+  That includes 59 program and validation cases, 12 interaction cases, and
+  six Textual snapshots.
+- Follow the [release notes](release.md) for the local artifacts and the
+  external verification still needed before submitting.

@@ -1,0 +1,13 @@
+$status = "open"
+$title = ""
+root = Stack([heading, filters, overview, create])
+heading = CardHeader("Support desk", "Local tools · change the queue or file a ticket")
+filters = Select("queue", [SelectItem("open", "Open tickets"), SelectItem("closed", "Closed tickets")], null, null, $status)
+tickets = Query("list_tickets", {status: $status}, {rows: [], priorities: [0, 0, 0]})
+overview = Tabs([TabItem("queue", "Queue", [queue]), TabItem("mix", "Priority mix", [mix])])
+queue = Table([Col("Ticket", tickets.rows.id), Col("Title", tickets.rows.title), Col("Priority", tickets.rows.priority)])
+mix = BarChart(["High", "Normal", "Low"], [Series("Tickets", tickets.priorities)])
+create = Form("new_ticket", Buttons([submit]), [titleField])
+titleField = FormControl("Ticket title", Input("title", "Describe the issue", "text", {required: true, maxLength: 80}, $title))
+submit = Button("Create ticket", Action([@Run(created), @Run(tickets), @Reset($title)]), "primary")
+created = Mutation("create_ticket", {title: $title})
