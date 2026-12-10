@@ -165,14 +165,25 @@ class _Parser:
 
 
 def parse(source: str, *, partial: bool = False) -> ParseResult:
-    prepared = prepare(source)
+    return parse_prepared(prepare(source), partial=partial)[0]
+
+
+def parse_prepared(
+    prepared: str,
+    *,
+    partial: bool,
+    completed: dict[str, Expression] | None = None,
+) -> tuple[ParseResult, int, dict[str, Expression]]:
     parser = _Parser(_balanced_tokens(prepared))
-    statements: dict[str, Expression] = {}
+    statements = dict(completed or {})
+    stable = dict(statements)
+    end = 0
     incomplete = False
     while parser.current.kind != "eof":
         if parser.accept("newline"):
             continue
         start = parser.current
+        parsed_value: tuple[str, Expression] | None = None
         if (
             parser.accept("name")
             and not start.text.startswith("@")
@@ -188,15 +199,36 @@ def parse(source: str, *, partial: bool = False) -> ParseResult:
                 incomplete |= needs_closing
                 if not (partial and needs_closing and start.text in statements):
                     statements[start.text] = value
+                if not needs_closing:
+                    parsed_value = (start.text, value)
             except ValueError:
                 incomplete |= parser.current.kind == "eof"
             except RecursionError:
-                return ParseResult(
-                    {}, (OpenUIError("parse-exception", "Expression nesting too deep"),)
+                return (
+                    ParseResult(
+                        {}, (OpenUIError("parse-exception", "Expression nesting too deep"),)
+                    ),
+                    0,
+                    stable,
                 )
         while parser.current.kind not in {"newline", "eof"}:
             parser.index += 1
+        if parser.current.kind == "newline":
+            next_index = parser.index + 1
+            while parser.tokens[next_index].kind == "newline":
+                next_index += 1
+            following = parser.tokens[next_index]
+            # A slash at the end of a chunk may become a comment opener.
+            provisional_comment = following.kind == "/" and following.end == len(prepared)
+            if (
+                (stable or parsed_value is not None)
+                and following.kind not in {"?", "eof"}
+                and not provisional_comment
+            ):
+                end = parser.current.end
+                if parsed_value is not None:
+                    stable[parsed_value[0]] = parsed_value[1]
     errors: tuple[OpenUIError, ...] = ()
     if not partial and not statements and tokenize(prepared)[0].kind != "eof":
         errors = (OpenUIError("parse-failed", "No OpenUI statements could be parsed"),)
-    return ParseResult(statements, errors, incomplete)
+    return ParseResult(statements, errors, incomplete), end, stable

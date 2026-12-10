@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from functools import cmp_to_key
+from unicodedata import normalize
 
 from .operators import binary, number, string
 from .values import MISSING, Value
 
 _AGGREGATES = {"Count", "Sum", "Avg", "Min", "Max", "First", "Last"}
 _MATH = {"Round", "Abs", "Floor", "Ceil"}
-SUPPORTED = _AGGREGATES | _MATH | {"Filter"}
+SUPPORTED = _AGGREGATES | _MATH | {"Filter", "Sort"}
 
 
 def _field(value: Value, path: str) -> Value:
@@ -46,6 +48,29 @@ def run(name: str, args: tuple[Value, ...]) -> Value:
         return items[0] if items else None
     if name == "Last":
         return items[-1] if items else None
+    if name == "Sort":
+        if not isinstance(value, tuple):
+            return value
+        field = string(args[1]) if len(args) > 1 else ""
+
+        def compare(left: Value, right: Value) -> int:
+            lhs, rhs = _field(left, field), _field(right, field)
+            if all(
+                isinstance(item, (str, int, float)) and not isinstance(item, bool)
+                for item in (lhs, rhs)
+            ):
+                try:
+                    a, b = float(string(lhs)), float(string(rhs))
+                    if not math.isnan(a) and not math.isnan(b):
+                        return (a > b) - (a < b)
+                except ValueError:
+                    pass
+            a_key, b_key = _collation_key(lhs), _collation_key(rhs)
+            return (a_key > b_key) - (a_key < b_key)
+
+        return tuple(
+            sorted(items, key=cmp_to_key(compare), reverse=len(args) > 2 and args[2] == "desc")
+        )
     if name == "Filter":
         field = string(args[1]) if len(args) > 1 else ""
         op = string(args[2]) or "==" if len(args) > 2 else "=="
@@ -72,3 +97,13 @@ def run(name: str, args: tuple[Value, ...]) -> Value:
     if name == "Max":
         return max(numbers, default=0)
     raise ValueError(f"Unsupported built-in {name}")
+
+
+def _collation_key(value: Value) -> tuple[str, str, tuple[bool, ...]]:
+    text = "" if value is None else string(value)
+    normalized = normalize("NFD", text.casefold())
+    return (
+        "".join(char for char in normalized if not "\u0300" <= char <= "\u036f"),
+        normalized,
+        tuple(char.isupper() for char in text),
+    )

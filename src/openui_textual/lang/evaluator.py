@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from . import builtins
 from .ast import Binary, Binding, Call, Conditional, Expression, Member, Object, Reference, Unary
@@ -10,10 +12,11 @@ from .errors import OpenUIError
 from .library import Library
 from .operators import binary, number, string, truthy
 from .parser import ParseResult
-from .values import MISSING, Node, Value, to_data
+from .values import MISSING, Action, BoundValue, Node, Step, Value, to_data
 
 _RESERVED = {"Query", "Mutation"}
-_ACTIONS = {"Set", "Reset", "Run", "ToAssistant", "OpenUrl", "Action"}
+_ACTIONS = {"Set", "Reset", "Run", "ToAssistant", "OpenUrl"}
+Function = Callable[[dict[str, Value]], object]
 
 
 @dataclass(frozen=True)
@@ -25,22 +28,26 @@ class Evaluation:
     state: dict[str, Value]
 
 
-def _references(expr: Expression) -> set[str]:
+def references(expr: Expression) -> set[str]:
     match expr:
         case Reference(name):
             return {name}
+        case Call("@Each", (items, str() as name, template)):
+            return references(items) | (references(template) - {name})
         case Call(_, items):
-            return _references(items)
+            return references(items)
         case tuple():
-            return set().union(*(_references(item) for item in expr))
+            return set().union(*(references(item) for item in expr))
         case Object(entries):
-            return set().union(*(_references(value) for _, value in entries))
+            return set().union(*(references(value) for _, value in entries))
         case Member(target, key, _) | Binary(_, target, key):
-            return _references(target) | _references(key)
-        case Unary(_, child) | Binding(_, child):
-            return _references(child)
+            return references(target) | references(key)
+        case Binding(name, child):
+            return {name} | references(child)
+        case Unary(_, child):
+            return references(child)
         case Conditional(condition, yes, no):
-            return _references(condition) | _references(yes) | _references(no)
+            return references(condition) | references(yes) | references(no)
         case _:
             return set()
 
@@ -64,13 +71,13 @@ def _member(target: Value, key: Value, indexed: bool) -> Value:
     return tuple(_member(item, key, indexed=isinstance(item, tuple)) for item in items)
 
 
-def _value(data: object) -> Value:
+def as_value(data: object) -> Value:
     if data is None or isinstance(data, (str, bool, int, float)):
         return data
-    if isinstance(data, list):
-        return tuple(_value(item) for item in data)
+    if isinstance(data, (list, tuple)):
+        return tuple(as_value(item) for item in data)
     if isinstance(data, dict):
-        return {str(key): _value(item) for key, item in data.items()}
+        return {str(key): as_value(item) for key, item in data.items()}
     raise ValueError("Unsupported schema default")
 
 
@@ -87,6 +94,9 @@ class _Evaluator:
         self.unresolved: set[str] = set()
         self.state: dict[str, Value] = {}
         self.initializing = False
+        self.results: Mapping[str, Value] = {}
+        self.functions: Mapping[str, Function] = {}
+        self.locals: dict[str, Value] = {}
 
     def report(self, error: OpenUIError) -> None:
         self.errors[error] = None
@@ -111,7 +121,9 @@ class _Evaluator:
         try:
             return self.expression(expr, stack, top_level=top_level)
         except (ValueError, ArithmeticError, RecursionError) as error:
-            self.report(OpenUIError("runtime-error", str(error), "runtime", stack[-1]))
+            self.report(
+                OpenUIError("runtime-error", str(error), "runtime", stack[-1] if stack else None)
+            )
             return MISSING
 
     def expression(
@@ -125,13 +137,19 @@ class _Evaluator:
     ) -> Value:
         match expr:
             case Reference(name):
+                if name in self.locals:
+                    return self.locals[name]
+                if name in self.results:
+                    return self.results[name]
                 if name.startswith("$"):
                     return self.state.get(name)
                 return self.reference(name, stack)
             case Binding(name, initial):
                 if name in self.state:
                     return self.state[name]
-                return self.expression(initial, stack)
+                value = self.expression(initial, stack)
+                self.state[name] = value
+                return value
             case tuple():
                 return tuple(
                     self.expression(item, stack, direct=True, path=f"{path}/{index}")
@@ -153,12 +171,14 @@ class _Evaluator:
                 return binary(op, left, self.expression(rhs, stack))
             case Conditional(condition, yes, no):
                 branch = yes if truthy(self.expression(condition, stack)) else no
-                return self.expression(branch, stack)
+                return self.expression(branch, stack, direct=direct, path=path)
             case Call(name, args):
                 if name in _RESERVED:
                     if top_level:
                         if self.initializing:
                             return None
+                        if stack[-1] in self.results:
+                            return self.results[stack[-1]]
                         if name == "Query":
                             return self.expression(args[2], stack) if len(args) > 2 else None
                         return {"status": "idle", "data": None, "error": None}
@@ -188,8 +208,62 @@ class _Evaluator:
     ) -> Value:
         if name in builtins.SUPPORTED:
             return builtins.run(name, tuple(self.expression(arg, stack) for arg in args))
-        if name in {"Sort", "Each"} | _ACTIONS | self.library.functions | self.library.actions:
-            return None
+        if name == "Each" and len(args) >= 3 and isinstance(args[1], str):
+            items = self.expression(args[0], stack)
+            local_name = args[1]
+            previous = self.locals
+            try:
+                return tuple(
+                    self.iteration(local_name, item, args[2], stack, f"{path}/{index}")
+                    for index, item in enumerate(items if isinstance(items, tuple) else ())
+                    if item is not MISSING
+                )
+            finally:
+                self.locals = previous
+        if name == "Action":
+            steps = self.expression(args[0], stack) if args else ()
+            return Action(
+                tuple(
+                    step
+                    for item in (steps if isinstance(steps, tuple) else (steps,))
+                    if isinstance(item, Action)
+                    for step in item.steps
+                )
+            )
+        if name in _ACTIONS | self.library.actions:
+            if self.initializing:
+                return None
+            target_count = len(args) if name == "Reset" else int(name in {"Set", "Run"})
+            values = tuple(
+                arg.name
+                if index < target_count and isinstance(arg, Reference)
+                else self.expression(arg, stack)
+                for index, arg in enumerate(args)
+            )
+            if (
+                name in self.library.actions
+                and self.parameters(name, args, values, stack, action=True, literals_only=True)
+                is None
+            ):
+                return None
+            return Action((Step(name, args, stack[-1], values, dict(self.locals)),))
+        if name in self.library.functions:
+            if self.initializing:
+                return None
+            values = tuple(self.expression(arg, stack) for arg in args)
+            fn = self.functions.get(name)
+            params = self.parameters(name, args, values, stack, literals_only=fn is None)
+            if fn is None or params is None:
+                return None
+            try:
+                value = as_value(fn(params))
+                schema = _schema(_schema(self.library.function_specs[name]).get("returns"))
+                if not self.matches(value, schema, frozenset()):
+                    raise ValueError(f"Invalid return value for @{name}")
+                return value
+            except Exception as error:
+                self.report(OpenUIError("runtime-error", str(error), "runtime", stack[-1]))
+                return None
         self.report(
             OpenUIError(
                 "unknown-function",
@@ -199,6 +273,67 @@ class _Evaluator:
             )
         )
         return None
+
+    def iteration(
+        self, name: str, item: Value, template: Expression, stack: tuple[str, ...], path: str
+    ) -> Value:
+        self.locals = {**self.locals, name: item}
+        identity = item.get("id") if isinstance(item, dict) else None
+        if isinstance(identity, (str, int)):
+            path = path.rsplit("/", 1)[0] + f"/id={identity}"
+        return self.expression(template, stack, path=path)
+
+    def parameters(
+        self,
+        name: str,
+        args: tuple[Expression, ...],
+        values: tuple[Value, ...],
+        stack: tuple[str, ...],
+        *,
+        action: bool = False,
+        literals_only: bool = False,
+    ) -> dict[str, Value] | None:
+        definitions = self.library.action_specs if action else self.library.function_specs
+        params = _schema(_schema(definitions[name]).get("params"))
+        properties = _schema(params.get("properties"))
+        required = params.get("required", [])
+        result: dict[str, Value] = {}
+        valid = True
+        if len(args) > len(properties):
+            self.report(
+                OpenUIError(
+                    "excess-args", f"Too many arguments for @{name}", statement_id=stack[-1]
+                )
+            )
+        for index, (key, definition) in enumerate(properties.items()):
+            schema = _schema(definition)
+            mandatory = isinstance(required, list) and key in required
+            value = values[index] if index < len(values) else MISSING
+            code = None
+            dynamic = index < len(args) and not isinstance(
+                args[index], (str, int, float, bool, type(None))
+            )
+            if value is MISSING or value is None:
+                if mandatory and "default" not in schema:
+                    valid &= literals_only and dynamic
+                    if not dynamic:
+                        code = "missing-required" if index >= len(args) else "null-required"
+            elif not (dynamic and literals_only) and not self.matches(value, schema, frozenset()):
+                code = "runtime-error" if dynamic else "type-mismatch"
+                valid &= not action and (not mandatory or "default" in schema)
+            else:
+                result[key] = value
+                continue
+            if code is not None and not (self.partial and dynamic):
+                source: Literal["runtime", "parser"] = (
+                    "runtime" if code == "runtime-error" else "parser"
+                )
+                self.report(
+                    OpenUIError(code, f"Invalid argument {key} to @{name}", source, stack[-1])
+                )
+            if "default" in schema:
+                result[key] = as_value(schema["default"])
+        return result if valid else None
 
     def component(
         self,
@@ -243,6 +378,14 @@ class _Evaluator:
                 if index < len(args)
                 else MISSING
             )
+            binding_arg = args[index] if index < len(args) else None
+            if (
+                prop.bindable
+                and isinstance(binding_arg, (Binding, Reference))
+                and binding_arg.name.startswith("$")
+            ):
+                props[prop.name] = BoundValue(binding_arg.name, None if value is MISSING else value)
+                continue
             if value is MISSING or value is None:
                 if prop.required and "default" not in prop.schema:
                     if index >= len(args) or args[index] is None:
@@ -259,17 +402,17 @@ class _Evaluator:
                         )
                     valid = False
                 if "default" in prop.schema:
-                    props[prop.name] = _value(prop.schema["default"])
+                    props[prop.name] = as_value(prop.schema["default"])
                 continue
             checked = self.validate(value, prop.schema, statement, name, prop_path, hint)
             if checked is MISSING:
                 if "default" in prop.schema:
-                    props[prop.name] = _value(prop.schema["default"])
+                    props[prop.name] = as_value(prop.schema["default"])
                 elif prop.required:
                     valid = False
             else:
                 props[prop.name] = checked
-        return Node(name, props) if valid else MISSING
+        return Node(name, props, statement + path) if valid else MISSING
 
     def validate(
         self,
@@ -304,6 +447,12 @@ class _Evaluator:
 
     def matches(self, value: Value, schema: dict[str, object], seen: frozenset[str]) -> bool:
         ref = schema.get("$ref")
+        if isinstance(value, Action) or (
+            isinstance(value, tuple) and value and all(isinstance(item, Action) for item in value)
+        ):
+            if isinstance(ref, str):
+                return ref.rsplit("/", 1)[-1] in self.library.actions | {"ActionExpression"}
+
         if isinstance(ref, str) and ref.startswith("#/$defs/"):
             name = ref.removeprefix("#/$defs/")
             if name in self.library.components:
@@ -340,8 +489,18 @@ class _Evaluator:
                 return True
 
 
-def analyze(program: ParseResult, library: Library, *, partial: bool = False) -> Evaluation:
+def analyze(
+    program: ParseResult,
+    library: Library,
+    *,
+    partial: bool = False,
+    state: Mapping[str, Value] | None = None,
+    results: Mapping[str, Value] | None = None,
+    functions: Mapping[str, Function] | None = None,
+) -> Evaluation:
     evaluator = _Evaluator(program, library, partial)
+    evaluator.functions = functions or {}
+    evaluator.results = results or {}
     statements = program.statements
     state_names = {name for name in statements if name.startswith("$")}
     tool_names = {
@@ -356,6 +515,8 @@ def analyze(program: ParseResult, library: Library, *, partial: bool = False) ->
             value = evaluator.reference(name, ())
             evaluator.state[name] = None if value is MISSING else value
     evaluator.initializing = False
+    if state is not None:
+        evaluator.state.update(state)
     entry = (
         "root"
         if "root" in statements
@@ -380,10 +541,10 @@ def analyze(program: ParseResult, library: Library, *, partial: bool = False) ->
                 severity="warning" if root is not None else None,
             )
         )
-    references: dict[str, set[str]] = {}
+    dependencies: dict[str, set[str]] = {}
     for name, expr in statements.items():
         try:
-            references[name] = _references(expr)
+            dependencies[name] = references(expr)
         except RecursionError:
             evaluator.report(
                 OpenUIError(
@@ -393,7 +554,7 @@ def analyze(program: ParseResult, library: Library, *, partial: bool = False) ->
                     name,
                 )
             )
-    for name in set().union(*references.values()) | state_names:
+    for name in set().union(*dependencies.values()) | state_names:
         if name.startswith("$") and name not in evaluator.state:
             evaluator.state[name] = None
     reached: set[str] = set()
@@ -404,7 +565,7 @@ def analyze(program: ParseResult, library: Library, *, partial: bool = False) ->
             if name in reached:
                 continue
             reached.add(name)
-            pending.extend(references.get(name, set()))
+            pending.extend(dependencies.get(name, set()))
         evaluator.unresolved.update(
             name for name in reached - statements.keys() if not name.startswith("$")
         )

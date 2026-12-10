@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib.resources import files
@@ -20,6 +21,7 @@ class Prop:
     name: str
     schema: dict[str, object]
     required: bool
+    bindable: bool = False
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,16 @@ class Library:
     definitions: dict[str, object]
     functions: frozenset[str]
     actions: frozenset[str]
+    function_specs: dict[str, object]
+    action_specs: dict[str, object]
+
+    def binding_props(self, component: str) -> frozenset[str]:
+        definition = self.components.get(component)
+        return (
+            frozenset(prop.name for prop in definition.props if prop.bindable)
+            if definition
+            else frozenset()
+        )
 
     @classmethod
     def from_spec_file(cls, path: str | Path) -> Library:
@@ -50,6 +62,9 @@ class Library:
         entries = _object(schema.get("properties"), "schema.properties")
         definitions = _object(schema.get("$defs", {}), "schema.$defs")
         components: dict[str, Component] = {}
+        metadata = _object(spec.get("components", {}), "components")
+        functions = _object(schema.get("functions", {}), "schema.functions")
+        actions = _object(schema.get("actions", {}), "schema.actions")
         for name, entry in entries.items():
             definition = _object(entry, name)
             ref = definition.get("$ref")
@@ -61,9 +76,12 @@ class Library:
                 isinstance(key, str) and key in properties for key in required
             ):
                 raise ValueError(f"LibrarySpec has invalid required properties for {name}")
+            entry_metadata = _object(metadata.get(name, {}), name)
+            signature = str(entry_metadata.get("signature", ""))
+            bindable = set(re.findall(r"(\w+)\??:\s*\$binding<", signature))
             components[name] = Component(
                 tuple(
-                    Prop(key, _object(prop, f"{name}.{key}"), key in required)
+                    Prop(key, _object(prop, f"{name}.{key}"), key in required, key in bindable)
                     for key, prop in properties.items()
                 )
             )
@@ -74,8 +92,10 @@ class Library:
             root,
             components,
             definitions,
-            frozenset(_object(schema.get("functions", {}), "schema.functions")),
-            frozenset(_object(schema.get("actions", {}), "schema.actions")),
+            frozenset(functions),
+            frozenset(actions),
+            functions,
+            actions,
         )
 
     @classmethod
