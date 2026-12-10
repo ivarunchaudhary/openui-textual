@@ -1,17 +1,20 @@
 import asyncio
+import json
 from pathlib import Path
 
 from textual.app import App, ComposeResult
-from textual.widgets import Static
+from textual.widgets import LoadingIndicator, Static
 
 from openui_textual.cli import ReplayApp
+from openui_textual.lang.errors import OpenUIError
+from openui_textual.lang.values import Node, Value
 from openui_textual.ui.view import OpenUIView
 
 
 class _TestApp(App[None]):
-    def __init__(self) -> None:
+    def __init__(self, view: OpenUIView | None = None) -> None:
         super().__init__()
-        self.view = OpenUIView()
+        self.view = view if view is not None else OpenUIView()
 
     def compose(self) -> ComposeResult:
         yield self.view
@@ -30,6 +33,148 @@ def test_forward_reference_mounts_without_recreating_visible_text() -> None:
             assert widgets[1] is second
             await app.view.end_stream()
             assert list(app.query(".openui-headline").results(Static))[1] is second
+
+    asyncio.run(run())
+
+
+def test_inspector_tracks_program_state_and_orphans_while_streaming() -> None:
+    async def run() -> None:
+        app = _TestApp(OpenUIView(inspect_program=True))
+        async with app.run_test(size=(100, 30)) as pilot:
+            await app.view.feed(
+                '$name = "Ada"\nroot = Stack([greeting])\n'
+                'greeting = TextContent("Hello " + $name)\n'
+                'unused = TextContent("Hidden")\n'
+            )
+            await pilot.pause()
+            inspector = app.query_one(".openui-inspector", Static)
+            panel = app.query_one(".openui-inspector-panel")
+            content = app.query_one(".openui-content")
+            summary = json.loads(str(inspector.render()))
+            assert summary["program"]["greeting"] == 'TextContent(("Hello " + $name))'
+            assert summary["state"]["$name"] == "Ada"
+            assert summary["orphans"] == ["unused"]
+            assert panel.region.x > content.region.x
+            await pilot.resize_terminal(60, 24)
+            await pilot.pause()
+            assert panel.region.y > content.region.y
+            await app.view.end_stream()
+
+    asyncio.run(run())
+
+
+def test_widget_failure_keeps_siblings_and_reports_recovery() -> None:
+    def factory(node: Node) -> Static:
+        title = str(node.props["title"])
+        if title == "Broken":
+            raise RuntimeError("custom renderer failed")
+        return Static(title)
+
+    async def run() -> None:
+        reports: list[tuple[OpenUIError, ...]] = []
+        view = OpenUIView(factories={"CardHeader": factory}, on_error=reports.append)
+        app = _TestApp(view)
+        async with app.run_test():
+            await view.feed(
+                'root = Stack([header, TextContent("Still visible")])\n'
+                'header = CardHeader("Broken")\n'
+            )
+            assert reports == []
+            await view.end_stream()
+            assert reports[-1][0].code == "render-error"
+            assert reports[-1][0].statement_id == "header"
+            assert str(app.query_one(".openui-headline", Static).render()) == "Still visible"
+            await view.feed('header = CardHeader("Recovered")', patch=True)
+            await view.end_stream()
+            assert len(reports) == 2
+            assert all(not report for report in reports[1:])
+            assert any(str(widget.render()) == "Recovered" for widget in app.query(Static))
+            await view.feed('header = CardHeader("Broken")', patch=True)
+            await view.end_stream()
+            assert len(reports) == 3
+            assert reports[-1][0].code == "render-error"
+            assert any(str(widget.render()) == "Recovered" for widget in app.query(Static))
+
+    asyncio.run(run())
+
+
+def test_query_spinner_and_missing_tool_diagnostic() -> None:
+    async def run() -> None:
+        release = asyncio.Event()
+
+        async def list_tickets(args: dict[str, Value]) -> object:
+            await release.wait()
+            return {"rows": []}
+
+        reports: list[tuple[OpenUIError, ...]] = []
+        view = OpenUIView(tool_provider={"list_tickets": list_tickets}, on_error=reports.append)
+        app = _TestApp(view)
+        async with app.run_test():
+            await view.feed(
+                'root = Stack([TextContent("Tickets")])\n'
+                'tickets = Query("list_tickets", {}, {rows: []})\n'
+                'missing = Query("List_Tickets", {}, {rows: []})\n'
+            )
+            assert not app.query(LoadingIndicator)
+            await view.end_stream()
+            assert app.query_one(LoadingIndicator).display
+            release.set()
+            await app.workers.wait_for_complete()
+            assert not app.query(LoadingIndicator)
+            issue = reports[-1][0].as_dict()
+            assert issue["code"] == "tool-not-found"
+            assert issue["source"] == "query"
+            assert issue["toolName"] == "List_Tickets"
+            assert issue["hint"] == "Available tools: list_tickets"
+
+    asyncio.run(run())
+
+
+def test_multiple_bar_series_and_step_lines_render() -> None:
+    from textual_plotext import PlotextPlot
+
+    async def run() -> None:
+        app = _TestApp()
+        async with app.run_test(size=(96, 48)) as pilot:
+            await app.view.feed(
+                "root = Stack([grouped, stacked, stepped])\n"
+                'grouped = BarChart(["A", "B"], [first, second])\n'
+                'stacked = BarChart(["A", "B"], [first, second], "stacked")\n'
+                'stepped = LineChart(["A", "B"], [first, second], "step")\n'
+                'first = Series("First", [2, 1])\n'
+                'second = Series("Second", [1])\n'
+            )
+            await app.view.end_stream()
+            await pilot.pause()
+            plots = list(app.query(PlotextPlot))
+            assert len(plots) == 3
+            for plot in plots:
+                assert "First" in plot.plt.build()
+
+    asyncio.run(run())
+
+
+def test_layout_variants_update_on_the_same_widgets() -> None:
+    async def run() -> None:
+        app = _TestApp()
+        async with app.run_test():
+            await app.view.feed(
+                'root = Stack([first, second], "row", "l", "end")\n'
+                'first = Card([TextContent("First")], "sunk")\n'
+                'second = Card([TextContent("Second")], "clear")\n'
+            )
+            await app.view.end_stream()
+            stack = app.query_one(".openui-stack")
+            first, second = stack.children
+            assert stack.styles.align_vertical == "bottom"
+            assert first.styles.margin.right == 3
+            assert first.has_class("openui-card-sunk")
+            assert second.has_class("openui-card-clear")
+            await app.view.feed('root = Stack([first, second], "column", "xs")', patch=True)
+            await app.view.end_stream()
+            assert stack.children[0] is first
+            assert first.styles.margin.right == 0
+            assert first.styles.margin.bottom == 1
 
     asyncio.run(run())
 

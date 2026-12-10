@@ -19,7 +19,7 @@ openui-textual replay settings
 openui-textual replay tickets
 ```
 
-All three demos work offline. In **tickets**, use the queue selector to reload the table, switch to the priority chart, or enter a title and press **Create ticket** to run a mutation and refresh the queue. The demo uses an in-memory ticket store. Press **F6** to change the replay theme and **Ctrl+Q** to quit. Pass `--inspect` to see state, the component tree, and diagnostics.
+All three examples work offline. In **tickets**, use the queue selector to reload the table, switch to the priority chart, or enter a title and press **Create ticket** to run a mutation and refresh the queue. The example uses an in-memory ticket store. Press **F6** to change the replay theme and **Ctrl+Q** to quit. Pass `--inspect` to see the parsed program, evaluated tree, state, unresolved references, orphan statements, and diagnostics.
 
 ```sh
 openui-textual check examples/dashboard.oui --json
@@ -65,9 +65,10 @@ Model or file → Stream → Runtime → component tree → Textual
 | Reactivity | State, two-way input and select bindings, field validation, action plans |
 | Tools | Query dependencies and timed refresh, mutations, stale-result rejection |
 | Editing and functions | Completed patches, tree serialization, built-ins and registered Python callables |
-| Widget coverage | Stack, Card, CardHeader, TextContent, Callout, Tag, Form, FormControl, Input, Select, Button, Buttons, Tabs, Table, BarChart, LineChart, and PieChart as a horizontal bar chart |
+| Stored responses | `openui_textual.lang.messages` reads and writes OpenUI message envelopes. Replay and validation use the latest content section. |
+| Widget coverage | Stack, Card, CardHeader, TextContent, Callout, Tag, Form, FormControl, Input, Select, Button, Buttons, Tabs, Table, grouped and stacked BarChart, LineChart with step support, and PieChart as a horizontal bar chart |
 
-Components outside the native mapping appear in a labeled container with any renderable children. General layout props and chart styling have partial coverage. Locale sorting uses Unicode collation keys, so ordering can differ from ECMAScript for some scripts. The core returns action events to the host. The chat example displays URL events and handles conversation events.
+Components outside the native mapping appear in a labeled container with any renderable children. Stack and Card support explicit gaps and start, center, and end alignment. Browser flex wrapping, distributed alignment, and natural line interpolation are outside the terminal mapping. Locale sorting uses Unicode collation keys, so ordering can differ from ECMAScript for some scripts. The core returns action events to the host. The chat command displays URL events and handles conversation events.
 
 ## Develop locally
 

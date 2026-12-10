@@ -116,3 +116,24 @@ wheel by installing it into a fresh virtual environment and running
   six Textual snapshots.
 - Follow the [release notes](release.md) for the local artifacts and the
   external verification still needed before submitting.
+
+## 8. Renderer and protocol completion
+
+- The inspector keeps the parsed program, evaluated tree, state, orphan
+  statements, and diagnostics visible during streaming. It places the panel
+  below the renderer on narrow terminals.
+- Pending tools show a loading indicator. Tool diagnostics include the
+  tool name and distinguish queries from mutations. Diagnostic callbacks
+  clear at the start of a stream and publish changes when it finishes.
+- A failed widget reports a render error and lets siblings remain usable.
+  Custom factories keep the previous widget when a replacement fails.
+- Native styles cover card variants, callout and tag tones, text sizes, and
+  explicit gaps and alignment. Charts support grouped and stacked bars and
+  step lines.
+- `lang/messages.py` reads and writes stored response envelopes. The parser
+  selects the last content section and excludes context and unknown sections.
+  Run `uv run pytest tests/test_messages.py tests/test_replay.py` for coverage.
+- Verified live chat with a loopback llama.cpp server running Qwen2.5-0.5B-Instruct
+  Q4_K_M. The bundled prompt produced a native Textual widget before the endpoint
+  finished streaming. This check uses a real model. Automated tests still use
+  local fixtures and a mocked transport.

@@ -262,7 +262,13 @@ class Runtime:
         return fetch
 
     def complete(
-        self, id: int, result: object = None, *, error: str | None = None, missing: bool = False
+        self,
+        id: int,
+        result: object = None,
+        *,
+        error: str | None = None,
+        missing: bool = False,
+        hint: str | None = None,
     ) -> tuple[Effect, ...]:
         fetch = self._pending.pop(id, None)
         if fetch is None:
@@ -284,7 +290,12 @@ class Runtime:
             )
         else:
             self._issues[name] = OpenUIError(
-                "tool-not-found" if missing else "tool-error", error, "runtime", name
+                "tool-not-found" if missing else "tool-error",
+                error,
+                "mutation" if fetch.mutation else "query",
+                name,
+                hint=hint,
+                tool_name=fetch.tool,
             )
             if fetch.mutation:
                 self._results[name] = {"status": "error", "data": None, "error": error}

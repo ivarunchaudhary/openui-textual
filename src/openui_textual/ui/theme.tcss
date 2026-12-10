@@ -1,11 +1,21 @@
 OpenUIView { height: auto; }
-OpenUIView .openui-status { color: $text-muted; height: auto; }
-OpenUIView .openui-inspector {
-    color: $text-muted;
+OpenUIView .openui-status-line { height: 1; }
+OpenUIView .openui-status { color: $text-muted; width: auto; }
+OpenUIView .openui-loading { width: 12; height: 1; }
+OpenUIView.openui-inspecting { layout: horizontal; }
+OpenUIView .openui-content { width: 1fr; height: auto; }
+OpenUIView .openui-inspector-panel {
+    width: 40%;
+    height: auto;
+    max-height: 24;
     border: round $accent-muted;
     padding: 0 1;
-    margin-bottom: 1;
+    margin-left: 1;
 }
+OpenUIView .openui-inspector { color: $text-muted; height: auto; }
+OpenUIView.openui-inspector-narrow { layout: vertical; }
+OpenUIView.openui-inspector-narrow .openui-content { width: 100%; }
+OpenUIView.openui-inspector-narrow .openui-inspector-panel { width: 100%; margin-left: 0; }
 _OpenUIComponent { height: auto; }
 _OpenUIComponent.openui-row > _OpenUIComponent { width: 1fr; }
 _OpenUIComponent.openui-card {
@@ -13,9 +23,22 @@ _OpenUIComponent.openui-card {
     padding: 0 2 1 2;
     margin-bottom: 1;
 }
+_OpenUIComponent.openui-card-clear { border: none; padding: 0; }
+_OpenUIComponent.openui-card-sunk { border: round $accent-muted; background: $panel; }
 _OpenUIComponent.openui-callout { border-left: thick $warning; padding: 0 1; }
 _OpenUIComponent.openui-tag { color: $accent; text-style: bold; }
+_OpenUIComponent.openui-info { color: $accent; }
+_OpenUIComponent.openui-warning { color: $warning; }
+_OpenUIComponent.openui-danger { color: $error; }
+_OpenUIComponent.openui-success { color: $success; }
+_OpenUIComponent.openui-neutral { color: $text; }
+_OpenUIComponent.openui-callout.openui-info { border-left: thick $accent; }
+_OpenUIComponent.openui-callout.openui-danger { border-left: thick $error; }
+_OpenUIComponent.openui-callout.openui-success { border-left: thick $success; }
+_OpenUIComponent.openui-callout.openui-neutral { border-left: thick $accent-muted; }
 _OpenUIComponent .openui-headline { text-style: bold; }
+_OpenUIComponent .openui-text-small { color: $text-muted; }
+_OpenUIComponent .openui-text-large { padding-bottom: 1; }
 _OpenUIComponent .openui-secondary { color: $text-muted; }
 _OpenUIComponent .openui-error { color: $error; }
 _OpenUIComponent Button, _OpenUIComponent Input, _OpenUIComponent Select { margin-bottom: 1; }

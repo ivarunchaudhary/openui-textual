@@ -42,8 +42,8 @@ Install from the checkout with `python -m pip install .`. Try
 
 - Confirm the Python/Textual stack with the organizers because their
   integration list includes a terminal renderer for pi.
-- Verify a live model endpoint with credentials, then publish the wheel and
-  sdist from the repository owner's PyPI account. The package JSON endpoint
+- Live chat passed a local llama.cpp check. Publish the wheel and sdist from
+  the repository owner's PyPI account. The package JSON endpoint
   returned HTTP 404 on December 10, 2026. Recheck before publishing.
 - Use the public repository URL, demo media, and install steps in the entry.
   Check the event's current public-post instructions before posting.

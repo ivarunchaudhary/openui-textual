@@ -11,14 +11,24 @@ from importlib.resources import files
 
 from rich.text import Text
 from textual import on
-from textual.containers import Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
+from textual.events import Resize
 from textual.widget import Widget
-from textual.widgets import Button, DataTable, Input, Select, Static, TabbedContent, TabPane
+from textual.widgets import (
+    Button,
+    DataTable,
+    Input,
+    LoadingIndicator,
+    Select,
+    Static,
+    TabbedContent,
+    TabPane,
+)
 from textual_plotext import PlotextPlot
 
 from openui_textual.lang import Effect, Event, Fetch, Runtime, Stream, Wake
-from openui_textual.lang.editing import merge_program
+from openui_textual.lang.editing import expression_source, merge_program
 from openui_textual.lang.errors import OpenUIError
 from openui_textual.lang.evaluator import Function, summarize
 from openui_textual.lang.library import Library
@@ -41,6 +51,16 @@ _TEXT = {
 }
 _CHARTS = {"BarChart", "LineChart", "PieChart"}
 _NATIVE = _CONTAINERS | _TEXT.keys() | _CHARTS | {"Button", "Input", "Select", "Table", "Tabs"}
+_TONES = {
+    "info": "openui-info",
+    "warning": "openui-warning",
+    "error": "openui-danger",
+    "danger": "openui-danger",
+    "success": "openui-success",
+    "neutral": "openui-neutral",
+}
+_GAPS = {"none": 0, "xs": 1, "s": 1, "m": 2, "l": 3, "xl": 4, "2xl": 5}
+_SERIES_COLORS = ((0, 130, 200), (60, 180, 75), (230, 25, 75), (245, 130, 48), (145, 30, 180))
 
 
 def _items(value: Value) -> tuple[Value, ...]:
@@ -57,6 +77,7 @@ class _OpenUIComponent(Vertical):
         self.component_name = name
         self.view = view
         self.node: Node | None = None
+        self.failure: OpenUIError | None = None
         self._primary: Widget | None = None
         self._caption = Static(markup=False, classes="openui-headline")
         self._secondary = Static(markup=False, classes="openui-secondary")
@@ -79,10 +100,11 @@ class _OpenUIComponent(Vertical):
             return
         if node.name in self.view.factories:
             if changed:
+                replacement = self.view.factories[node.name](node)
                 if self._primary is not None:
                     await self._primary.remove()
-                self._primary = self.view.factories[node.name](node)
-                await self._mount_control(self._primary)
+                self._primary = replacement
+                await self._mount_control(replacement)
             return
         if node.name == "Table":
             if changed:
@@ -96,7 +118,11 @@ class _OpenUIComponent(Vertical):
             await self._tabs(node)
             return
         if node.name in _CONTAINERS:
-            row = node.props.get("direction") == "row"
+            if node.name == "Card":
+                self.set_class(node.props.get("variant") == "clear", "openui-card-clear")
+                self.set_class(node.props.get("variant") == "sunk", "openui-card-sunk")
+            direction = "row" if node.name == "Buttons" else "column"
+            row = node.props.get("direction", direction) == "row"
             self.styles.layout = "horizontal" if row else "vertical"
             self.set_class(row, "openui-row")
             if node.name == "FormControl":
@@ -106,6 +132,8 @@ class _OpenUIComponent(Vertical):
             if node.name == "Form" and "fields" in children:
                 children = {"fields": children["fields"], "buttons": children.get("buttons")}
             await self.reconcile(tuple(nested_nodes(children)), self._scope)
+            if node.name in {"Stack", "Card"}:
+                self._update_layout(node, row)
             if node.name == "FormControl":
                 await self._mount_control(self._secondary)
                 self._secondary.update(_text(node.props.get("hint")))
@@ -113,6 +141,14 @@ class _OpenUIComponent(Vertical):
         await self._mount_control(self._caption)
         prop = _TEXT.get(node.name)
         self._caption.update(_text(node.props.get(prop)) if prop else f"[{node.name}]")
+        if node.name == "TextContent":
+            size = _text(node.props.get("size"))
+            self._caption.set_class(size.startswith("small"), "openui-text-small")
+            self._caption.set_class(size.startswith("large"), "openui-text-large")
+        if node.name in {"Tag", "Callout"}:
+            variant = _TONES.get(_text(node.props.get("variant")))
+            for tone in set(_TONES.values()):
+                self.set_class(tone == variant, tone)
         if node.name in {"CardHeader", "Callout"}:
             subtitle = _text(node.props.get("subtitle") or node.props.get("description"))
             if subtitle or self._secondary.is_mounted:
@@ -121,6 +157,23 @@ class _OpenUIComponent(Vertical):
                 self._secondary.display = bool(subtitle)
         if prop is None:
             await self.reconcile(tuple(nested_nodes(node.props)), self._scope)
+
+    def _update_layout(self, node: Node, row: bool) -> None:
+        align = node.props.get("align")
+        justify = node.props.get("justify")
+        horizontal, vertical = (justify, align) if row else (align, justify)
+        self.styles.align_horizontal = (
+            "center" if horizontal == "center" else "right" if horizontal == "end" else "left"
+        )
+        self.styles.align_vertical = (
+            "middle" if vertical == "center" else "bottom" if vertical == "end" else "top"
+        )
+        gap = _GAPS.get(_text(node.props.get("gap")))
+        for index, child in enumerate(self.children):
+            if gap is None or index == len(self.children) - 1:
+                child.styles.clear_rule("margin")
+            else:
+                child.styles.margin = (0, gap, 0, 0) if row else (0, 0, gap, 0)
 
     async def _update_control(self, node: Node) -> None:
         props = node.props
@@ -184,6 +237,7 @@ class _OpenUIComponent(Vertical):
             self._primary.add_row(
                 *(Text(_text(col[index])) if index < len(col) else Text() for col in data)
             )
+        self._primary.styles.height = self._primary.row_count + 1
         if data and self._primary.row_count:
             self._primary.move_cursor(row=min(row, self._primary.row_count - 1))
 
@@ -202,19 +256,50 @@ class _OpenUIComponent(Vertical):
         if node.name == "PieChart":
             values = series(node.props.get("values"))
             if labels and values:
-                plot.bar(labels[: len(values)], values[: len(labels)], orientation="horizontal")
+                plot.bar(
+                    labels[: len(values)],
+                    values[: len(labels)],
+                    orientation="horizontal",
+                    color=_SERIES_COLORS[0],
+                )
         else:
+            datasets = []
             for item in nested_nodes(node.props.get("series")):
                 values = series(item.props.get("values"))
                 if values:
                     label = _text(item.props.get("category") or item.props.get("name"))
-                    if node.name == "BarChart" and len(labels) >= len(values):
-                        plot.bar(labels[: len(values)], values, label=label)
+                    datasets.append((label, values))
+            colors = [_SERIES_COLORS[index % len(_SERIES_COLORS)] for index in range(len(datasets))]
+            if node.name == "BarChart" and datasets:
+                names, values_by_series = zip(*datasets)
+                count = max(map(len, values_by_series))
+                categories = [*labels[:count], *map(str, range(len(labels) + 1, count + 1))]
+                bars = [values + [0.0] * (count - len(values)) for values in values_by_series]
+                # Textual Plotext's stubs say label, but Plotext takes a list of labels.
+                stacked = node.props.get("variant") == "stacked"
+                if stacked or len(bars) > 1:
+                    draw_bars = plot.stacked_bar if stacked else plot.multiple_bar
+                    draw_bars(  # type: ignore[call-arg]
+                        categories,
+                        bars,
+                        labels=list(names),
+                        color=colors,  # type: ignore[arg-type]
+                    )
+                else:
+                    plot.bar(categories, bars[0], label=names[0], color=colors[0])
+            elif datasets:
+                for (label, values), color in zip(datasets, colors):
+                    if node.props.get("variant") == "step":
+                        steps = [(1, values[0])]
+                        for index, (before, after) in enumerate(zip(values, values[1:]), 2):
+                            steps.extend(((index, before), (index, after)))
+                        x, y = zip(*steps)
+                        plot.plot(list(x), list(y), label=label, color=color)
                     else:
-                        plot.plot(values, label=label)
-                        if labels:
-                            shown = labels[: len(values)]
-                            plot.xticks(list(range(1, len(shown) + 1)), shown)
+                        plot.plot(values, label=label, color=color)
+                shown = labels[: max(len(values) for _, values in datasets)]
+                if shown:
+                    plot.xticks(list(range(1, len(shown) + 1)), shown)
         plot.xlabel(_text(node.props.get("xLabel")))
         plot.ylabel(_text(node.props.get("yLabel")))
         self._primary.refresh()
@@ -250,7 +335,11 @@ class _OpenUIComponent(Vertical):
             counts[node.key] += 1
         for key, existing in tuple(self._components.items()):
             desired = wanted.get(key)
-            if desired is None or existing.component_name != desired.name:
+            if (
+                desired is None
+                or existing.component_name != desired.name
+                or (existing.failure is not None and existing.node != desired)
+            ):
                 await existing.remove()
                 del self._components[key]
         previous: _OpenUIComponent | None = None
@@ -272,7 +361,26 @@ class _OpenUIComponent(Vertical):
                 index = self.children.index(anchor) + 1 if anchor is not None else 0
                 if self.children[index] is not widget:
                     self.move_child(widget, before=self.children[index])
-            await widget.update_node(node, scope)
+            if widget.failure is None:
+                previous_node = widget.node
+                try:
+                    await widget.update_node(node, scope)
+                except Exception as exc:
+                    widget.failure = OpenUIError(
+                        "render-error",
+                        f"Could not render {node.name}: {exc}",
+                        "runtime",
+                        node.key.split("/", 1)[0],
+                        component=node.name,
+                    )
+                    if previous_node is None:
+                        await widget.remove_children()
+                        await widget.mount(
+                            Static(f"[{node.name}]", markup=False, classes="openui-error")
+                        )
+                    widget.disabled = True
+            if widget.failure is not None:
+                self.view._render_errors.append(widget.failure)
             previous = widget
 
     @on(Button.Pressed)
@@ -329,7 +437,10 @@ class OpenUIView(Vertical):
         self._lock = asyncio.Lock()
         self._surface = _OpenUIComponent("", self)
         self._status = Static(markup=False, classes="openui-status")
+        self._status_line = Horizontal(self._status, classes="openui-status-line")
+        self._loading: LoadingIndicator | None = None
         self._inspector = Static(markup=False, classes="openui-inspector")
+        self._render_errors: list[OpenUIError] = []
         self._previous_errors: tuple[OpenUIError, ...] = ()
         self._patch = False
         self._new_stream = False
@@ -337,14 +448,26 @@ class OpenUIView(Vertical):
         self._before_stream: Runtime | None = None
 
     async def on_mount(self) -> None:
+        self._status_line.display = False
         if self._inspect:
-            await self.mount(self._inspector)
-        await self.mount(self._status, self._surface)
-        self._status.display = False
+            self.add_class("openui-inspecting")
+            panel = VerticalScroll(self._inspector, classes="openui-inspector-panel")
+            panel.border_title = "OpenUI Inspector"
+            await self.mount(
+                Vertical(self._status_line, self._surface, classes="openui-content"),
+                panel,
+            )
+        else:
+            await self.mount(self._status_line, self._surface)
+
+    def on_resize(self, event: Resize) -> None:
+        if self._inspect:
+            self.set_class(event.size.width < 70, "openui-inspector-narrow")
 
     async def feed(self, chunk: str, *, patch: bool = False) -> None:
         async with self._lock:
             if not self._has_chunk:
+                self._report_errors(())
                 self._patch = patch
                 self._before_stream = self.runtime if self._new_stream else None
                 self._has_chunk = True
@@ -398,6 +521,7 @@ class OpenUIView(Vertical):
     async def _render_program(self) -> None:
         result = self.runtime.evaluate()
         node = result.root
+        self._render_errors.clear()
         await self._surface.reconcile((node,) if node is not None else ())
         status = (
             "Streaming…"
@@ -407,7 +531,14 @@ class OpenUIView(Vertical):
             else ""
         )
         self._status.update(status)
-        self._status.display = bool(status)
+        self._status_line.display = bool(status)
+        if not self.runtime.streaming and self.runtime.loading:
+            if self._loading is None:
+                self._loading = LoadingIndicator(classes="openui-loading")
+                await self._status_line.mount(self._loading)
+        elif self._loading is not None:
+            await self._loading.remove()
+            self._loading = None
         warnings = tuple(
             dict.fromkeys(
                 OpenUIError(
@@ -423,12 +554,20 @@ class OpenUIView(Vertical):
                 and item.name not in {"Col", "Series", "SelectItem", "TabItem"}
             )
         )
-        errors = (*result.errors, *warnings)
+        errors = tuple(dict.fromkeys((*result.errors, *self._render_errors, *warnings)))
         if self._inspect:
             summary = summarize(self.runtime.program, result)
             summary.update(self.runtime.query_status)
             summary["errors"] = [error.as_dict() for error in errors]
+            summary["program"] = {
+                name: expression_source(expr)
+                for name, expr in self.runtime.program.statements.items()
+            }
             self._inspector.update(json.dumps(summary, indent=2, ensure_ascii=False))
+        if not self.runtime.streaming:
+            self._report_errors(errors)
+
+    def _report_errors(self, errors: tuple[OpenUIError, ...]) -> None:
         if errors != self._previous_errors:
             self._previous_errors = errors
             if self._on_error is not None:
@@ -450,10 +589,12 @@ class OpenUIView(Vertical):
     async def _fetch(self, effect: Fetch, runtime: Runtime) -> None:
         tool = self.tool_provider.get(effect.tool)
         error = None
+        hint = None
         value: object = None
         if tool is None:
             names = ", ".join(sorted(self.tool_provider)) or "none"
-            error = f"Tool {effect.tool!r} not found. Available tools: {names}"
+            error = f"Tool {effect.tool!r} not found"
+            hint = f"Available tools: {names}"
         else:
             try:
                 if inspect.iscoroutinefunction(tool):
@@ -463,10 +604,12 @@ class OpenUIView(Vertical):
                     if inspect.isawaitable(value):
                         value = await value
             except Exception as exc:
-                error = str(exc)
+                error = str(exc) or type(exc).__name__
         async with self._lock:
             if runtime is self.runtime:
-                self._apply(runtime.complete(effect.id, value, error=error, missing=tool is None))
+                self._apply(
+                    runtime.complete(effect.id, value, error=error, missing=tool is None, hint=hint)
+                )
                 await self._render_program()
 
     async def _wake(self, effect: Wake, runtime: Runtime) -> None:
