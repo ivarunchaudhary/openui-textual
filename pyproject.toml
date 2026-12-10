@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "openui-textual"
+version = "0.1.0a1"
+description = "A streaming OpenUI Lang renderer for Textual"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE*"]
+dependencies = ["textual>=1.0"]
+
+[project.optional-dependencies]
+dev = ["build>=1.2", "mypy>=1.14", "pytest>=8", "ruff>=0.9"]
+
+[project.scripts]
+openui-textual = "openui_textual.cli:main"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/.github/workflows/ci.yml",
+  "/AGENTS.md",
+  "/LICENSE*",
+  "/OPEN_QUESTIONS.md",
+  "/README.md",
+  "/docs",
+  "/examples",
+  "/project.md",
+  "/prompts",
+  "/specs",
+  "/src",
+  "/tests",
+  "/uv.lock",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = [".agents", ".uv-cache", ".venv*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

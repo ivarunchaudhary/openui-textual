@@ -1,0 +1,8 @@
+root = Stack([summary, activity])
+summary = Card([heading, total, notes])
+heading = CardHeader("Service dashboard", "Production · last 24 hours")
+total = TextContent("99.98% availability")
+notes = TextContent("28,412 requests · 42 ms median latency")
+activity = Card([activityTitle, deployments])
+activityTitle = CardHeader("Recent activity", "Deployment and health checks")
+deployments = TextContent("Three deployments completed. All services are healthy.")
