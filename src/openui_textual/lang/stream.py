@@ -21,7 +21,7 @@ class Stream:
         self, chunk: str, *, is_last: bool = False, library: Library | None = None
     ) -> ParseResult:
         self._source += chunk
-        prepared = prepare(self._source)
+        prepared = prepare(self._source, partial=not is_last)
         if not prepared.startswith(self._prefix):
             self._prefix = ""
             self._statements.clear()

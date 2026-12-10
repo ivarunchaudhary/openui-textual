@@ -165,7 +165,7 @@ class _Parser:
 
 
 def parse(source: str, *, partial: bool = False) -> ParseResult:
-    return parse_prepared(prepare(source), partial=partial)[0]
+    return parse_prepared(prepare(source, partial=partial), partial=partial)[0]
 
 
 def parse_prepared(

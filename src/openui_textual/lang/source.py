@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from .messages import read_message
+
 _STATEMENT = re.compile(r"^\s*\$?[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)")
 _FENCE = re.compile(r"^\s*```([\w-]*)[ \t]*(.*)$")
 _STRING_OR_COMMENT = re.compile(r"""\\"|\\\\|["']|//|#""")
@@ -31,16 +33,14 @@ def _quote_after(line: str, quote: str | None) -> str | None:
     return quote
 
 
-def prepare(source: str) -> str:
-    """Select fenced or bare source and discard protocol marker lines."""
+def prepare(source: str, *, partial: bool = False) -> str:
+    """Select fenced or bare source from the response's active content."""
     blocks: list[list[str]] = []
     outside: list[str] = []
     block: list[str] | None = None
     script = False
     quote: str | None = None
-    for line in source.split("\n"):
-        if line.startswith("]]>openui:"):
-            continue
+    for line in read_message(source, partial=partial).content.split("\n"):
         candidate = _FENCE.match(line) if quote != '"' else None
         if candidate and "```" not in candidate[2]:
             if block is not None:
