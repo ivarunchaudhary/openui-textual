@@ -38,3 +38,39 @@ def test_codex_missing_cli_reports_chat_error(
             await anext(codex_completion([], ""))
 
     asyncio.run(run())
+
+
+def test_codex_progress_while_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    from collections.abc import AsyncIterator, Sequence
+
+    from textual.widgets import Input, Static
+
+    from openui_textual import Library
+    from openui_textual.llm.openai_compat import ChatMessage
+    from openui_textual.ui.chat import ChatApp
+
+    async def run() -> None:
+        reply = asyncio.Event()
+
+        async def delayed(messages: Sequence[ChatMessage], model: str) -> AsyncIterator[str]:
+            await reply.wait()
+            yield 'root = TextContent("Done")'
+
+        monkeypatch.setattr("openui_textual.ui.chat.codex_completion", delayed)
+        app = ChatApp("", "", "", Library.default(), codex=True)
+        async with app.run_test() as pilot:
+            prompt = app.query_one("#chat-prompt", Input)
+            prompt.focus()
+            prompt.value = "show a checklist"
+            await pilot.press("enter")
+            status = app.query_one("#chat-status", Static)
+            first = str(status.render())
+            assert "Waiting for Codex" in first
+            await pilot.pause(0.3)
+            assert str(status.render()) != first
+            reply.set()
+            await app.workers.wait_for_complete()
+            await pilot.pause(0.2)
+            assert str(status.render()) == "Ready"
+
+    asyncio.run(run())

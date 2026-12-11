@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+from time import monotonic
 
 import httpx
 from textual import on
 from textual.app import App, ComposeResult
 from textual.containers import VerticalScroll
+from textual.timer import Timer
 from textual.widgets import Footer, Input, Static
 
 from openui_textual.lang import Event
@@ -55,6 +57,7 @@ class ChatApp(App[None]):
         self._status = Static(("Codex" if codex else model), markup=False, id="chat-status")
         self._caption = Static(markup=False, id="chat-caption")
         self._busy = False
+        self._progress_timer: Timer | None = None
 
     def compose(self) -> ComposeResult:
         yield self._status
@@ -87,7 +90,26 @@ class ChatApp(App[None]):
         self._busy = True
         self._prompt.disabled = True
         self._caption.update(message)
+        if self._codex:
+            self._show_progress("Waiting for Codex")
         self.run_worker(self._answer(message, patch, context), exit_on_error=False)
+
+    def _show_progress(self, label: str) -> None:
+        self._stop_progress()
+        started = monotonic()
+
+        def tick() -> None:
+            elapsed = monotonic() - started
+            frame = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(elapsed * 8) % 10]
+            self._status.update(f"{frame} {label} · {int(elapsed)}s")
+
+        tick()
+        self._progress_timer = self.set_interval(1 / 8, tick)
+
+    def _stop_progress(self) -> None:
+        if self._progress_timer is not None:
+            self._progress_timer.stop()
+            self._progress_timer = None
 
     async def _answer(self, message: str, patch: bool, context: str) -> None:
         previous = list(self._messages)
@@ -99,7 +121,8 @@ class ChatApp(App[None]):
         if context:
             message += f"\n\nInteraction data:\n{context}"
         self._messages.append({"role": "user", "content": message})
-        self._status.update("Generating…")
+        if not self._codex:
+            self._status.update("Generating…")
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10)) as client:
                 response = await self._stream(client, patch)
@@ -118,6 +141,8 @@ class ChatApp(App[None]):
                             ),
                         }
                     )
+                    if self._codex:
+                        self._show_progress("Waiting for Codex to repair the UI")
                     try:
                         response = await self._stream(client, patch=True)
                     except ChatError as error:
@@ -132,6 +157,7 @@ class ChatApp(App[None]):
             self._messages = previous
             self._status.update(str(error))
         finally:
+            self._stop_progress()
             self._busy = False
             self._prompt.disabled = False
             self._prompt.focus()
@@ -173,6 +199,9 @@ class ChatApp(App[None]):
                 if pending:
                     batch = "".join(pending)
                     pending.clear()
+                    if self._codex:
+                        self._stop_progress()
+                        self._status.update("Rendering the UI…")
                     await self._view.feed(batch, patch=patch)
             await reader
         except ChatError:
