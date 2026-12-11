@@ -53,7 +53,8 @@ _TEXT = {
     "Tag": "text",
 }
 _CHARTS = {"BarChart", "LineChart", "PieChart"}
-_NATIVE = _CONTAINERS | _TEXT.keys() | _CHARTS | {"Button", "Input", "Select", "Table", "Tabs", "EntityList"}
+_CONTROLS = {"Button", "Input", "Select", "RadioGroup"}
+_NATIVE = _CONTAINERS | _TEXT.keys() | _CHARTS | _CONTROLS | {"Table", "Tabs", "EntityList"}
 _TONES = {
     "info": "openui-info",
     "warning": "openui-warning",
@@ -93,6 +94,12 @@ def _entity_list(node: Node) -> Table:
     return table
 
 
+def _option_label(item: Node) -> str:
+    label = _text(item.props.get("label"))
+    description = _text(item.props.get("description"))
+    return f"{label} — {description}" if description else label
+
+
 class _OpenUIComponent(Vertical):
     def __init__(self, name: str, view: OpenUIView) -> None:
         super().__init__(classes=f"openui-{name.lower()}")
@@ -117,7 +124,7 @@ class _OpenUIComponent(Vertical):
         changed = node != self.node
         self.node = node
         self._scope = _text(node.props.get("name")) if node.name == "Form" else scope
-        if node.name in {"Button", "Input", "Select"}:
+        if node.name in _CONTROLS:
             await self._update_control(node)
             return
         if node.name in self.view.factories:
@@ -236,7 +243,7 @@ class _OpenUIComponent(Vertical):
         else:
             options = tuple(
                 dict(
-                    (_text(item.props.get("value")), _text(item.props.get("label")))
+                    (_text(item.props.get("value")), _option_label(item))
                     for item in nested_nodes(props.get("items"))
                 ).items()
             )
@@ -583,7 +590,7 @@ class OpenUIView(Vertical):
                 for item, _ in (walk(node) if node is not None else ())
                 if item.name not in _NATIVE
                 and item.name not in self.factories
-                and item.name not in {"Col", "Series", "SelectItem", "TabItem"}
+                and item.name not in {"Col", "Series", "SelectItem", "TabItem", "RadioItem"}
             )
         )
         errors = tuple(dict.fromkeys((*result.errors, *self._render_errors, *warnings)))
