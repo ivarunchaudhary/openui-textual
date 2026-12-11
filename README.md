@@ -53,6 +53,11 @@ Run `python examples/agent.py` for an offline example with a working selector.
 
 ## Live chat
 
+With the Codex CLI installed and signed in, run `openui-textual chat --codex`.
+Type a request and press Enter. The app renders the completed Codex answer and
+supports follow-up requests and `/edit`. Codex uses its own sign-in and model
+selection. This mode requires network access for hosted models.
+
 ```sh
 openui-textual chat --base-url https://api.openai.com/v1 --model YOUR_MODEL
 ```

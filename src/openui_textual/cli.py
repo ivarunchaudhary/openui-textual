@@ -114,7 +114,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     chat.add_argument(
         "--base-url", default=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
     )
-    chat.add_argument("--model", default=os.getenv("OPENAI_MODEL"))
+    chat.add_argument("--codex", action="store_true", help="Use your signed-in Codex CLI")
+    chat.add_argument("--model")
     chat.add_argument("--library", type=Path, help="Read a custom LibrarySpec JSON file")
     chat.add_argument("--prompt", type=Path, help="Use a system prompt paired with the library")
     chat.add_argument(
@@ -122,7 +123,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.command == "chat":
-        if not args.model:
+        model = args.model or ("" if args.codex else os.getenv("OPENAI_MODEL", ""))
+        if not model and not args.codex:
             parser.error("chat requires --model or OPENAI_MODEL")
         if args.library and not args.prompt:
             parser.error("chat requires --prompt when using --library")
@@ -134,9 +136,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         ChatApp(
             args.base_url,
-            args.model,
+            model,
             os.getenv("OPENAI_API_KEY", ""),
             library,
+            codex=args.codex,
             prompt=prompt,
             inspect_program=args.inspect,
         ).run()
