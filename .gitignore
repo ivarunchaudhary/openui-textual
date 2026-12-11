@@ -9,4 +9,5 @@ dist/
 build/
 .env
 .env.*
+.DS_Store
 .agents/skills/openui/
