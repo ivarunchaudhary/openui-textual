@@ -336,14 +336,32 @@ class Runtime:
         value = node.props.get("value")
         if isinstance(value, BoundValue):
             return value.value
-        return self._fields.get(scope, {}).get(name, value)
+        fields = self._fields.get(scope, {})
+        if name in fields:
+            return fields[name]
+        if value is None and node.name == "CheckBoxGroup":
+            return {
+                string(item.props.get("name")): bool(item.props.get("defaultChecked"))
+                for item in nested_nodes(node.props.get("items"))
+            }
+        if value is None and node.name == "RadioGroup":
+            return node.props.get("defaultValue")
+        return value
 
     def type(self, key: str, value: Value) -> tuple[Effect, ...]:
         target = self.find(key)
         if target is None:
             return ()
         node, scope = target
-        if node.name not in {"Input", "Select", "TextArea", "Checkbox", "Switch"}:
+        if node.name not in {
+            "Input",
+            "Select",
+            "TextArea",
+            "Checkbox",
+            "Switch",
+            "CheckBoxGroup",
+            "RadioGroup",
+        }:
             return ()
         name = string(node.props.get("name"))
         self.field_errors.pop((scope, name), None)
@@ -361,6 +379,8 @@ class Runtime:
                 "Select",
                 "TextArea",
                 "Checkbox",
+                "RadioGroup",
+                "CheckBoxGroup",
                 "Switch",
             }:
                 name = string(node.props.get("name"))
