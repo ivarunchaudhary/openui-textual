@@ -14,6 +14,7 @@ from textual.widgets import Footer, Input, Static
 from openui_textual.lang import Event
 from openui_textual.lang.editing import serialize_program
 from openui_textual.lang.library import Library
+from openui_textual.llm.codex import codex_completion
 from openui_textual.llm.openai_compat import ChatError, ChatMessage, stream_completion
 
 from .agent import default_system_prompt
@@ -36,11 +37,13 @@ class ChatApp(App[None]):
         api_key: str,
         library: Library,
         *,
+        codex: bool = False,
         prompt: str | None = None,
         inspect_program: bool = False,
     ) -> None:
         super().__init__()
         self._base_url = base_url
+        self._codex = codex
         self._model = model
         self._api_key = api_key
         system = prompt if prompt is not None else default_system_prompt()
@@ -49,7 +52,7 @@ class ChatApp(App[None]):
         self._prompt = Input(
             placeholder="Ask for a dashboard, or use /edit to update it", id="chat-prompt"
         )
-        self._status = Static(model, markup=False, id="chat-status")
+        self._status = Static(("Codex" if codex else model), markup=False, id="chat-status")
         self._caption = Static(markup=False, id="chat-caption")
         self._busy = False
 
@@ -136,13 +139,18 @@ class ChatApp(App[None]):
 
         async def receive() -> None:
             try:
-                async for chunk in stream_completion(
-                    client,
-                    base_url=self._base_url,
-                    model=self._model,
-                    messages=self._messages,
-                    api_key=self._api_key,
-                ):
+                stream = (
+                    codex_completion(self._messages, self._model)
+                    if self._codex
+                    else stream_completion(
+                        client,
+                        base_url=self._base_url,
+                        model=self._model,
+                        messages=self._messages,
+                        api_key=self._api_key,
+                    )
+                )
+                async for chunk in stream:
                     chunks.append(chunk)
                     pending.append(chunk)
                     updated.set()
