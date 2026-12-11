@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from importlib.resources import files
 
 import httpx
 from textual import on
@@ -17,6 +16,7 @@ from openui_textual.lang.editing import serialize_program
 from openui_textual.lang.library import Library
 from openui_textual.llm.openai_compat import ChatError, ChatMessage, stream_completion
 
+from .agent import default_system_prompt
 from .view import OpenUIView
 
 
@@ -43,16 +43,7 @@ class ChatApp(App[None]):
         self._base_url = base_url
         self._model = model
         self._api_key = api_key
-        system = (
-            prompt
-            if prompt is not None
-            else (
-                files("openui_textual")
-                .joinpath("specs")
-                .joinpath("system-prompt.txt")
-                .read_text(encoding="utf-8")
-            )
-        )
+        system = prompt if prompt is not None else default_system_prompt()
         self._messages: list[ChatMessage] = [{"role": "system", "content": system}]
         self._view = OpenUIView(library, on_action=self._event, inspect_program=inspect_program)
         self._prompt = Input(
