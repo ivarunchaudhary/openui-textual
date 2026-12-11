@@ -137,3 +137,14 @@ wheel by installing it into a fresh virtual environment and running
   Q4_K_M. The bundled prompt produced a native Textual widget before the endpoint
   finished streaming. This check uses a real model. Automated tests still use
   local fixtures and a mocked transport.
+
+## 9. Dashboard overview and replay GIFs
+
+- The dashboard uses `OverviewCardBlock` for its three metrics. The cards
+  share a row on wide terminals and stack as the terminal narrows. Inline
+  metrics show signed trends, and the Services table renders `Tag` labels.
+- `tests/test_replay.py` checks the table labels, the trend text, and widget
+  identity across a resize. The dashboard snapshots show the new cards
+  mid-stream and after replay completes.
+- The [release notes](release.md#local-verification) include the command to
+  regenerate both GIFs from the bundled replays.

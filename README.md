@@ -4,7 +4,7 @@ Stream OpenUI Lang from an AI model into native Python terminal widgets.
 
 **OpenUI Lang 1.0 fixtures · 59/59 program and validation cases · 12/12 interaction cases.** The conformance tests run in CI. [Fixture guide](docs/fixtures.md)
 
-![Dashboard appearing as OpenUI Lang streams into the terminal](docs/media/dashboard.gif)
+![Dashboard streaming metric cards and switching from traffic to service health](docs/media/dashboard.gif)
 
 [Watch the buildathon demo](docs/media/buildathon-demo.mp4).
 
@@ -20,6 +20,8 @@ openui-textual replay tickets
 ```
 
 All three examples work offline. In **dashboard**, watch the production metrics stream in, then switch between **Traffic** and **Services**. In **settings**, edit the form to see reactive values and reset them. In **tickets**, use the queue selector to reload the table, switch to the priority chart, or enter a title and press **Create ticket** to run a mutation and refresh the queue. The example uses an in-memory ticket store. Press **F6** to change the replay theme and **Ctrl+Q** to quit. Pass `--inspect` to see the parsed program, evaluated tree, state, unresolved references, orphan statements, and diagnostics.
+
+![Ticket desk switching queues, showing a priority chart, and refreshing the table after creating a ticket](docs/media/tickets.gif)
 
 ```sh
 openui-textual check examples/dashboard.oui --json
@@ -94,7 +96,7 @@ Model or file → Stream → Runtime → component tree → Textual
 | Tools | Query dependencies and timed refresh, mutations, stale-result rejection |
 | Editing and functions | Completed patches, tree serialization, built-ins and registered Python callables |
 | Stored responses | `openui_textual.lang.messages` reads and writes OpenUI message envelopes. Replay and validation use the latest content section. |
-| Widget coverage | Stack, Card, CardHeader, InlineHeader, TextContent, Callout, TextCallout, Tag, RadioGroup (dropdown), CheckBoxGroup (multi-select list), Form, FormControl, Input, Select, Button, Buttons, Tabs, Table, grouped and stacked BarChart, LineChart with step support, and PieChart as a horizontal bar chart |
+| Widget coverage | Stack, Card, CardHeader, InlineHeader, OverviewCardBlock with inline metrics, TextContent, Callout, TextCallout, Tag, RadioGroup (dropdown), CheckBoxGroup (multi-select list), Form, FormControl, Input, Select, Button, Buttons, Tabs, Table with text and tag labels, grouped and stacked BarChart, LineChart with step support, and PieChart as a horizontal bar chart |
 
 Components outside the native mapping appear in a labeled container with any renderable children. Stack and Card support explicit gaps and start, center, and end alignment. Browser flex wrapping, distributed alignment, and natural line interpolation are outside the terminal mapping. Locale sorting uses Unicode collation keys, so ordering can differ from ECMAScript for some scripts. The core returns action events to the host. The chat command displays URL events and handles conversation events.
 

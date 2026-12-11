@@ -17,7 +17,16 @@ python3 -m venv /tmp/openui-release-check
 The wheel and source distribution are under `dist/`. The
 [captioned demo video](media/buildathon-demo.mp4) captures the offline
 dashboard stream, queue selection, form submission, and table refresh.
-The [dashboard animation](media/dashboard.gif) is a shorter replay preview.
+The [dashboard GIF](media/dashboard.gif) shows the metric cards streaming in
+and the Services tab. The [ticket desk GIF](media/tickets.gif) shows queue
+filtering, the priority chart, and a successful ticket submission.
+
+With Cairo and the capture font installed, regenerate both GIFs from the
+repository root. The script uses Menlo on macOS and DejaVu Sans Mono elsewhere.
+
+```sh
+uv run --with cairosvg --with pillow python docs/media/record.py
+```
 
 ## Demo sequence
 
