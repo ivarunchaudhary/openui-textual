@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from importlib.resources import files
 
+from rich.table import Table
 from rich.text import Text
 from textual import on
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -52,7 +53,7 @@ _TEXT = {
     "Tag": "text",
 }
 _CHARTS = {"BarChart", "LineChart", "PieChart"}
-_NATIVE = _CONTAINERS | _TEXT.keys() | _CHARTS | {"Button", "Input", "Select", "Table", "Tabs"}
+_NATIVE = _CONTAINERS | _TEXT.keys() | _CHARTS | {"Button", "Input", "Select", "Table", "Tabs", "EntityList"}
 _TONES = {
     "info": "openui-info",
     "warning": "openui-warning",
@@ -71,6 +72,25 @@ def _items(value: Value) -> tuple[Value, ...]:
 
 def _text(value: Value) -> str:
     return "" if value is None or value is MISSING else string(value)
+
+
+def _entity_list(node: Node) -> Table:
+    table = Table.grid(expand=True, padding=(0, 1))
+    table.add_column(ratio=1)
+    table.add_column(ratio=1, justify="right")
+
+    def add_row(row: Value, style: str = "") -> None:
+        if isinstance(row, dict):
+            table.add_row(Text(_text(row.get("left"))), Text(_text(row.get("right"))), style=style)
+
+    compact = node.props.get("size") == "small"
+    if not compact:
+        add_row(node.props.get("header"), "bold")
+    for row in _items(node.props.get("rows")):
+        add_row(row)
+    if not compact:
+        add_row(node.props.get("footer"), "bold")
+    return table
 
 
 class _OpenUIComponent(Vertical):
@@ -107,6 +127,14 @@ class _OpenUIComponent(Vertical):
                     await self._primary.remove()
                 self._primary = replacement
                 await self._mount_control(replacement)
+            return
+        if node.name == "EntityList":
+            if changed:
+                if self._primary is None:
+                    self._primary = Static()
+                    await self._mount_control(self._primary)
+                assert isinstance(self._primary, Static)
+                self._primary.update(_entity_list(node))
             return
         if node.name == "Table":
             if changed:
