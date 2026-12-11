@@ -37,6 +37,52 @@ def test_forward_reference_mounts_without_recreating_visible_text() -> None:
     asyncio.run(run())
 
 
+def test_dashboard_overview_and_table_status_components_render() -> None:
+    from textual.widgets import DataTable
+
+    async def run() -> None:
+        reports: list[tuple[OpenUIError, ...]] = []
+        app = _TestApp(OpenUIView(on_error=reports.append))
+        async with app.run_test(size=(100, 30)) as pilot:
+            await app.view.feed(
+                'root = Stack([overview, services], "column", "xs")\n'
+                'overview = OverviewCardBlock([traffic, errors])\n'
+                'traffic = OverviewCardItem("traffic", '
+                'Text("text", "Traffic", "Requests per minute"), '
+                'MetricIndicatorInline("1,480", "vs baseline", {direction: "up", value: 12}))\n'
+                'errors = OverviewCardItem("errors", Text("text", "Error rate"), '
+                'MetricIndicatorInline("0.08%", null, {direction: "down", value: 2}))\n'
+            )
+            await pilot.pause()
+            cards = list(app.query(".openui-overviewcarditem"))
+            assert len(cards) == 2
+            assert cards[0].region.y == cards[1].region.y
+            assert cards[0].region.x < cards[1].region.x
+            labels = [str(label.render()) for label in app.query(Static)]
+            assert "Traffic" in labels
+            assert "Requests per minute" in labels
+            assert "1,480  +12%  vs baseline" in labels
+            assert "0.08%  -2%" in labels
+
+            await app.view.feed(
+                'services = Table([Col("Service", ["API", "Payments"]), '
+                'Col("Status", [Tag("Healthy", null, null, "success"), '
+                'Tag("Degraded", null, null, "warning")]), Col("P95", [118])])\n'
+            )
+            await app.view.end_stream()
+            table = app.query_one(DataTable)
+            assert [cell.plain for cell in table.get_row_at(0)] == ["API", "Healthy", "118"]
+            assert [cell.plain for cell in table.get_row_at(1)] == ["Payments", "Degraded", ""]
+            assert not any(report for report in reports)
+
+            await pilot.resize_terminal(40, 30)
+            await pilot.pause()
+            assert list(app.query(".openui-overviewcarditem")) == cards
+            assert cards[0].region.y < cards[1].region.y
+
+    asyncio.run(run())
+
+
 def test_inspector_tracks_program_state_and_orphans_while_streaming() -> None:
     async def run() -> None:
         app = _TestApp(OpenUIView(inspect_program=True))
@@ -192,7 +238,9 @@ def test_recorded_dashboard_finishes_replay() -> None:
             captions = [str(widget.render()) for widget in app.query(Static)]
             assert "Replay complete" in captions
             assert "Service dashboard" in captions
-            assert {"99.98%", "28,412", "42 ms"}.issubset(captions)
+            assert {"99.98%", "28,412  +12%  vs prior day", "42 ms  -8%  vs prior day"}.issubset(
+                captions
+            )
             assert "All services healthy" in captions
             tabs = app.query_one(TabbedContent)
             assert tabs.active_pane is not None
@@ -202,7 +250,9 @@ def test_recorded_dashboard_finishes_replay() -> None:
             await pilot.click(tabs.get_tab(services_tab.id))
             await pilot.pause()
             assert tabs.active_pane is services_tab
-            assert services_tab.query_one(DataTable).row_count == 3
+            table = services_tab.query_one(DataTable)
+            assert table.row_count == 3
+            assert [cell.plain for cell in table.get_row_at(0)] == ["API", "Healthy", "42 ms"]
 
     asyncio.run(run())
 

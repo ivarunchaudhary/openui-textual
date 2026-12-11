@@ -25,6 +25,7 @@ _OpenUIComponent.openui-card {
 }
 _OpenUIComponent.openui-card-clear { border: none; padding: 0; }
 _OpenUIComponent.openui-card-sunk { border: round $accent-muted; background: $panel; }
+_OpenUIComponent.openui-overviewcarditem { border: round $accent-muted; padding: 0 1; }
 _OpenUIComponent.openui-callout { border-left: thick $warning; padding: 0 1; }
 _OpenUIComponent.openui-tag { color: $accent; text-style: bold; }
 _OpenUIComponent.openui-info { color: $accent; }

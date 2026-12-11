@@ -43,19 +43,27 @@ ActionHandler = Callable[[Event], Awaitable[None] | None]
 ErrorHandler = Callable[[tuple[OpenUIError, ...]], Awaitable[None] | None]
 Factory = Callable[[Node], Widget]
 
-_CONTAINERS = {"Card", "Stack", "Form", "FormControl", "Buttons"}
+_CONTAINERS = {"Card", "Stack", "Form", "FormControl", "Buttons", "OverviewCardItem"}
 _TEXT = {
     "CardHeader": "title",
     "InlineHeader": "heading",
     "TextCallout": "title",
     "TextContent": "text",
-    "Text": "text",
+    "Text": "value",
+    "IconText": "title",
+    "ImageText": "title",
+    "MetricIndicatorInline": "value",
     "Callout": "title",
     "Tag": "text",
 }
 _CHARTS = {"BarChart", "LineChart", "PieChart"}
 _CONTROLS = {"Button", "Input", "Select", "RadioGroup", "CheckBoxGroup"}
-_NATIVE = _CONTAINERS | _TEXT.keys() | _CHARTS | _CONTROLS | {"Table", "Tabs", "EntityList"}
+_NATIVE = _CONTAINERS | _TEXT.keys() | _CHARTS | _CONTROLS | {
+    "Table",
+    "Tabs",
+    "EntityList",
+    "OverviewCardBlock",
+}
 _TONES = {
     "info": "openui-info",
     "warning": "openui-warning",
@@ -74,6 +82,31 @@ def _items(value: Value) -> tuple[Value, ...]:
 
 def _text(value: Value) -> str:
     return "" if value is None or value is MISSING else string(value)
+
+
+def _component_label(node: Node) -> str:
+    prop = _TEXT.get(node.name)
+    if prop is None:
+        return f"[{node.name}]"
+    value = node.props.get(prop)
+    if node.name == "Text" and prop not in node.props:
+        value = node.props.get("text")
+    if node.name == "MetricIndicatorInline":
+        trend = node.props.get("trend")
+        change = ""
+        if isinstance(trend, dict):
+            direction, percent = trend.get("direction"), trend.get("value")
+            if direction in ("up", "down") and isinstance(percent, (int, float)):
+                sign = "+" if direction == "up" else "-"
+                change = f"{sign}{_text(abs(percent))}%"
+        return "  ".join(filter(None, (_text(value), change, _text(node.props.get("subtext")))))
+    return _text(value)
+
+
+def _table_cell(value: Value) -> Text:
+    if isinstance(value, Node):
+        return Text(_component_label(value), style="bold" if value.name == "Tag" else "")
+    return Text(_text(value))
 
 
 def _entity_list(node: Node) -> Table:
@@ -155,6 +188,10 @@ class _OpenUIComponent(Vertical):
         if node.name == "Tabs":
             await self._tabs(node)
             return
+        if node.name == "OverviewCardBlock":
+            await self.reconcile(tuple(nested_nodes(node.props.get("items"))), self._scope)
+            self._layout_overview(self.size.width)
+            return
         if node.name in _CONTAINERS:
             if node.name == "Card":
                 self.set_class(node.props.get("variant") == "clear", "openui-card-clear")
@@ -178,7 +215,7 @@ class _OpenUIComponent(Vertical):
             return
         await self._mount_control(self._caption)
         prop = _TEXT.get(node.name)
-        self._caption.update(_text(node.props.get(prop)) if prop else f"[{node.name}]")
+        self._caption.update(_component_label(node))
         if node.name == "TextContent":
             size = _text(node.props.get("size"))
             self._caption.set_class(size.startswith("small"), "openui-text-small")
@@ -189,14 +226,35 @@ class _OpenUIComponent(Vertical):
             variant = _TONES.get(_text(node.props.get("variant")))
             for tone in set(_TONES.values()):
                 self.set_class(tone == variant, tone)
-        if node.name in {"CardHeader", "InlineHeader", "Callout", "TextCallout"}:
-            subtitle = _text(node.props.get("subtitle") or node.props.get("description"))
+        if node.name in {
+            "CardHeader",
+            "InlineHeader",
+            "Callout",
+            "TextCallout",
+            "IconText",
+            "ImageText",
+            "Text",
+        }:
+            subtitle = _text(
+                node.props.get("subtitle")
+                or node.props.get("description")
+                or node.props.get("subtext")
+            )
             if subtitle or self._secondary.is_mounted:
                 await self._mount_control(self._secondary)
                 self._secondary.update(subtitle)
                 self._secondary.display = bool(subtitle)
         if prop is None:
             await self.reconcile(tuple(nested_nodes(node.props)), self._scope)
+
+    def on_resize(self, event: Resize) -> None:
+        if self.component_name == "OverviewCardBlock":
+            self._layout_overview(event.size.width)
+
+    def _layout_overview(self, width: int) -> None:
+        row = len(self.children) > 1 and width >= 22 * len(self.children)
+        self.styles.layout = "horizontal" if row else "vertical"
+        self.set_class(row, "openui-row")
 
     def _update_layout(self, node: Node, row: bool) -> None:
         align = node.props.get("align")
@@ -318,7 +376,7 @@ class _OpenUIComponent(Vertical):
         data = [_items(col.props.get("data")) for col in columns]
         for index in range(max(map(len, data), default=0)):
             self._primary.add_row(
-                *(Text(_text(col[index])) if index < len(col) else Text() for col in data)
+                *(_table_cell(col[index]) if index < len(col) else Text() for col in data)
             )
         self._primary.styles.height = self._primary.row_count + 1
         if data and self._primary.row_count:
