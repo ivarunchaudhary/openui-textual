@@ -28,6 +28,29 @@ openui-textual replay examples/tickets.oui --demo-tools --cps 120
 
 `check` reports the evaluated tree, diagnostics, unresolved references, and orphan statements. Both commands accept `--library PATH` for a custom LibrarySpec.
 
+## Use your own agent
+
+Pass an async iterator of OpenUI Lang text chunks to the terminal through an
+agent callback. The callback receives the bundled system prompt. For example,
+with an existing agent that exposes a streaming method, adapt its call like this.
+
+```python
+from openui_textual import AgentApp
+
+async def answer(system_prompt):
+    async for text in agent.stream_text("Show the release queue", system_prompt=system_prompt):
+        yield text
+
+AgentApp(answer).run()
+```
+
+Here `agent.stream_text` stands for your SDK's streaming call. Yield the new
+text from each event. Pass Python tool handlers with `tool_provider={...}`
+when the generated UI needs application data. In an existing asyncio program,
+use `await AgentApp(answer).run_async()`.
+
+Run `python examples/agent.py` for an offline example with a working selector.
+
 ## Live chat
 
 ```sh
