@@ -67,6 +67,11 @@ class ChatApp(App[None]):
     @on(Input.Submitted, "#chat-prompt")
     def _submitted(self, event: Input.Submitted) -> None:
         text = event.value.strip()
+        if text == "/edit":
+            self._status.update("Describe the change after /edit, then press Enter.")
+            self._prompt.value = "/edit "
+            self._prompt.cursor_position = len(self._prompt.value)
+            return
         if text and not self._busy:
             self._prompt.clear()
             self._start(text.removeprefix("/edit ").strip(), patch=text.startswith("/edit "))
