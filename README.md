@@ -19,7 +19,7 @@ openui-textual replay settings
 openui-textual replay tickets
 ```
 
-All three examples work offline. In **tickets**, use the queue selector to reload the table, switch to the priority chart, or enter a title and press **Create ticket** to run a mutation and refresh the queue. The example uses an in-memory ticket store. Press **F6** to change the replay theme and **Ctrl+Q** to quit. Pass `--inspect` to see the parsed program, evaluated tree, state, unresolved references, orphan statements, and diagnostics.
+All three examples work offline. In **dashboard**, watch the production metrics stream in, then switch between **Traffic** and **Services**. In **settings**, edit the form to see reactive values and reset them. In **tickets**, use the queue selector to reload the table, switch to the priority chart, or enter a title and press **Create ticket** to run a mutation and refresh the queue. The example uses an in-memory ticket store. Press **F6** to change the replay theme and **Ctrl+Q** to quit. Pass `--inspect` to see the parsed program, evaluated tree, state, unresolved references, orphan statements, and diagnostics.
 
 ```sh
 openui-textual check examples/dashboard.oui --json

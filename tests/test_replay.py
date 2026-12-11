@@ -180,16 +180,29 @@ def test_layout_variants_update_on_the_same_widgets() -> None:
 
 
 def test_recorded_dashboard_finishes_replay() -> None:
+    from textual.widgets import DataTable, TabbedContent, TabPane
+    from textual_plotext import PlotextPlot
+
     program = Path(__file__).parents[1] / "examples" / "dashboard.oui"
 
     async def run() -> None:
         app = ReplayApp(program.read_text(encoding="utf-8"), cps=12_000)
-        async with app.run_test():
+        async with app.run_test(size=(80, 28)) as pilot:
             await app.workers.wait_for_complete()
             captions = [str(widget.render()) for widget in app.query(Static)]
             assert "Replay complete" in captions
             assert "Service dashboard" in captions
-            assert "Three deployments completed. All services are healthy." in captions
+            assert {"99.98%", "28,412", "42 ms"}.issubset(captions)
+            assert "All services healthy" in captions
+            tabs = app.query_one(TabbedContent)
+            assert tabs.active_pane is not None
+            assert tabs.active_pane.query_one(PlotextPlot).size.width > 0
+            services_tab = next(pane for pane in tabs.query(TabPane) if pane.query(DataTable))
+            assert services_tab.id is not None
+            await pilot.click(tabs.get_tab(services_tab.id))
+            await pilot.pause()
+            assert tabs.active_pane is services_tab
+            assert services_tab.query_one(DataTable).row_count == 3
 
     asyncio.run(run())
 

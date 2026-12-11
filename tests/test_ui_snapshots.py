@@ -56,6 +56,4 @@ def test_example_snapshot(
                 await app.workers.wait_for_complete()
         await pilot.pause()
 
-    # Give the finished dashboard room for both the plot and the complete table.
-    size = (92, 32) if example == "dashboard" and phase == "finished" else (92, 28)
-    assert snap_compare(app, terminal_size=size, run_before=render)
+    assert snap_compare(app, terminal_size=(92, 28), run_before=render)
