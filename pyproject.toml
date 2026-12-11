@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "openui-textual"
 version = "0.1.0a1"
 description = "A streaming OpenUI Lang renderer for Textual"
-readme = "README.md"
+readme = "docs/pypi.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE*"]
@@ -21,6 +21,11 @@ dev = ["build>=1.2", "mypy>=1.14", "pytest>=8", "pytest-textual-snapshot>=1.0.0"
 
 [project.scripts]
 openui-textual = "openui_textual.cli:main"
+
+[project.urls]
+Documentation = "https://github.com/ivarunchaudhary/openui-textual#readme"
+Repository = "https://github.com/ivarunchaudhary/openui-textual"
+Issues = "https://github.com/ivarunchaudhary/openui-textual/issues"
 
 [tool.hatch.build.targets.wheel.force-include]
 "examples/dashboard.oui" = "openui_textual/examples/dashboard.oui"

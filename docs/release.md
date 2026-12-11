@@ -47,12 +47,15 @@ and local tools.
 Install from the checkout with `python -m pip install .`. Try
 `openui-textual replay dashboard` or `openui-textual replay tickets`.
 
-## External release
+## Publish to PyPI
 
-- Confirm the Python/Textual stack with the organizers because their
-  integration list includes a terminal renderer for pi.
-- Live chat passed a local llama.cpp check. Publish the wheel and sdist from
-  the repository owner's PyPI account. The package JSON endpoint
-  returned HTTP 404 on December 10, 2026. Recheck before publishing.
-- Use the public repository URL, demo media, and install steps in the entry.
-  Check the event's current public-post instructions before posting.
+The PyPI project uses a [GitHub Actions Trusted Publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+for `ivarunchaudhary/openui-textual`, workflow `publish.yml`, and environment
+`pypi`. On `main`, set the release version in `pyproject.toml` and update the
+lockfile if the version changed. After CI passes, run the **Publish to PyPI**
+workflow from GitHub Actions. The workflow checks both archives and validates
+the bundled demos from an installed wheel before uploading.
+
+Verify the alpha from PyPI in a fresh virtual environment with
+`python -m pip install 'openui-textual==0.1.0a1'` and
+`openui-textual check dashboard`.
