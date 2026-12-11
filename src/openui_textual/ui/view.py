@@ -22,6 +22,7 @@ from textual.widgets import (
     Input,
     LoadingIndicator,
     Select,
+    SelectionList,
     Static,
     TabbedContent,
     TabPane,
@@ -53,7 +54,7 @@ _TEXT = {
     "Tag": "text",
 }
 _CHARTS = {"BarChart", "LineChart", "PieChart"}
-_CONTROLS = {"Button", "Input", "Select", "RadioGroup"}
+_CONTROLS = {"Button", "Input", "Select", "RadioGroup", "CheckBoxGroup"}
 _NATIVE = _CONTAINERS | _TEXT.keys() | _CHARTS | _CONTROLS | {"Table", "Tabs", "EntityList"}
 _TONES = {
     "info": "openui-info",
@@ -228,7 +229,8 @@ class _OpenUIComponent(Vertical):
                 self._primary.variant = variant
                 self._primary.disabled = self.view.runtime.streaming
             return
-        value = _text(self.view.runtime.input_value(node, self._scope))
+        field = self.view.runtime.input_value(node, self._scope)
+        value = _text(field)
         placeholder = _text(props.get("placeholder"))
         if node.name == "Input":
             if self._primary is None:
@@ -240,6 +242,8 @@ class _OpenUIComponent(Vertical):
             with self._primary.prevent(Input.Changed):
                 if self._primary.value != value:
                     self._primary.value = value
+        elif node.name == "CheckBoxGroup":
+            await self._checkboxes(node, field)
         else:
             options = tuple(
                 dict(
@@ -261,6 +265,46 @@ class _OpenUIComponent(Vertical):
             await self._mount_control(self._error)
             self._error.update(f"Check {error}" if error else "")
             self._error.display = bool(error)
+
+    async def _checkboxes(self, node: Node, field: Value) -> None:
+        options = tuple(
+            dict(
+                (_text(item.props.get("name")), _option_label(item))
+                for item in nested_nodes(node.props.get("items"))
+            ).items()
+        )
+        if self._primary is None:
+            self._primary = SelectionList[str]()
+            await self._mount_control(self._primary)
+        assert isinstance(self._primary, SelectionList)
+        control = self._primary
+        with control.prevent(SelectionList.SelectedChanged):
+            if options != self._options:
+                highlighted = (
+                    self._options[control.highlighted][0]
+                    if control.highlighted is not None
+                    else None
+                )
+                control.clear_options()
+                control.add_options([(Text(label), key) for key, label in options])
+                if options:
+                    control.highlighted = next(
+                        (i for i, (key, _) in enumerate(options) if key == highlighted), 0
+                    )
+                self._options = options
+            for key, _ in options:
+                if isinstance(field, dict) and field.get(key) is True:
+                    control.select(key)
+                else:
+                    control.deselect(key)
+        control.styles.height = max(1, min(len(options), 10)) + 2
+
+    @on(SelectionList.SelectedChanged)
+    async def _checked(self, event: SelectionList.SelectedChanged[str]) -> None:
+        if self.node is not None and event.selection_list is self._primary:
+            event.stop()
+            checked = set(event.selection_list.selected)
+            await self.view.type(self.node.key, {key: key in checked for key, _ in self._options})
 
     async def _table(self, node: Node) -> None:
         if self._primary is None:
@@ -590,7 +634,8 @@ class OpenUIView(Vertical):
                 for item, _ in (walk(node) if node is not None else ())
                 if item.name not in _NATIVE
                 and item.name not in self.factories
-                and item.name not in {"Col", "Series", "SelectItem", "TabItem", "RadioItem"}
+                and item.name
+                not in {"Col", "Series", "SelectItem", "TabItem", "RadioItem", "CheckBoxItem"}
             )
         )
         errors = tuple(dict.fromkeys((*result.errors, *self._render_errors, *warnings)))

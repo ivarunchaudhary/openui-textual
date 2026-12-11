@@ -257,3 +257,51 @@ def test_ticket_demo_filters_and_submits_native_controls() -> None:
             assert pane.query_one(PlotextPlot).size.width > 0
 
     asyncio.run(run())
+
+
+def test_generated_release_checklist_updates_summary() -> None:
+    from textual.widgets import Select, SelectionList
+
+    async def run() -> None:
+        app = _TestApp()
+        async with app.run_test() as pilot:
+            await app.view.feed(
+                '$channel = "stable"\n$checks = {tests: false}\n'
+                'root = Card([InlineHeader("Release checklist", "Choose tasks"), radio, '
+                'checks, summary, TextCallout("info", $channel, '
+                '$checks.tests ? "Tested" : "Pending")])\n'
+                'summary = EntityList([{left: "Channel", right: $channel}, '
+                '{left: "Tests", right: $checks.tests ? "Enabled" : "Disabled"}])\n'
+                'radio = RadioGroup("channel", [RadioItem("Stable", "", "stable"), '
+                'RadioItem("Beta", "", "beta")], null, null, $channel)\n'
+                'checks = CheckBoxGroup("checks", [CheckBoxItem("Run tests", "", "tests")], '
+                'null, $checks)\n'
+            )
+            await app.view.end_stream()
+            await pilot.pause()
+            assert str(app.query_one(".openui-inlineheader .openui-headline", Static).render()) == (
+                "Release checklist"
+            )
+            def summary_text() -> str:
+                from rich.console import Console
+
+                console = Console(width=40)
+                with console.capture() as capture:
+                    console.print(app.query_one(".openui-entitylist Static", Static).content)
+                return " ".join(capture.get().split())
+
+            assert summary_text() == "Channel stable Tests Disabled"
+            radio = app.query_one(Select)
+            radio.value = "beta"
+            await pilot.pause()
+            assert summary_text() == "Channel beta Tests Disabled"
+            checklist = app.query_one(SelectionList)
+            checklist.focus()
+            await pilot.press("space")
+            await pilot.pause()
+            captions = [str(widget.render()) for widget in app.query(Static)]
+            assert summary_text() == "Channel beta Tests Enabled"
+            assert "beta" in captions and "Tested" in captions
+            assert not any(c.startswith("[CheckBox") or c.startswith("[Radio") for c in captions)
+
+    asyncio.run(run())
