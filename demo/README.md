@@ -1,7 +1,9 @@
 # Burn The Chat demo
 
 Install VHS 2 and FFmpeg, then install the project's locked development
-dependencies and Pillow in the recording environment.
+dependencies and Pillow in the recording environment. The voiceover uses
+macOS `say` with the Samantha voice. Set `DEMO_VOICE` to another installed
+voice or use `DEMO_VOICE=off` for a silent build.
 
 ```sh
 uv sync --locked --extra dev
@@ -30,3 +32,7 @@ with `DEMO_SANS_FONT` and `DEMO_MONO_FONT` available to set font paths.
 The build prints the temporary directory containing the captures, timeline, and
 SRT. To adjust edit points without rerunning VHS, set `DEMO_REUSE_TAPES=1` and
 `DEMO_WORKDIR` to that directory. The final MP4 and GIF go in `docs/media/`.
+
+The [Codex dashboard demo](../docs/media/codex-dashboard-demo.mp4) shows a
+separate workflow with a latency line chart and a prompt-driven edit that adds
+a second series to the requests chart.

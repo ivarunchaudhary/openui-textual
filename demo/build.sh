@@ -90,12 +90,22 @@ ffmpeg -hide_banner -loglevel error -y -loop 1 -framerate 30 -i "$work/end.png" 
 
 python demo/frames.py captions "$work"
 
+voice=${DEMO_VOICE:-Samantha}
+if [[ $voice == off ]]; then
+    audio_input=(-f lavfi -i anullsrc=r=48000:cl=stereo)
+    audio_filter=anull
+else
+    python demo/voiceover.py "$work" "$mode" "$voice"
+    audio_input=(-i "$work/narration.wav")
+    audio_filter='loudnorm=I=-16:TP=-1.5:LRA=7,apad'
+fi
+
 duration=$(cat "$work/duration.txt")
 ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$work/clips.ffconcat" \
-    -f concat -safe 0 -i "$work/overlays.ffconcat" -f lavfi -i anullsrc=r=48000:cl=stereo \
+    -f concat -safe 0 -i "$work/overlays.ffconcat" "${audio_input[@]}" \
     -filter_complex '[0:v][1:v]overlay=0:0[out]' -map '[out]' -map 2:a:0 \
     -t "$duration" -r 30 -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p \
-    -c:a aac -movflags +faststart "$work/burnthechat-demo.mp4"
+    -af "$audio_filter" -ar 48000 -c:a aac -b:a 128k -movflags +faststart "$work/burnthechat-demo.mp4"
 
 gif_at=$(python demo/frames.py gif-offset "$work" "$gif_start")
 ffmpeg -hide_banner -loglevel error -y -ss "$gif_at" -i "$work/burnthechat-demo.mp4" -t 7 \
