@@ -44,6 +44,8 @@ Factory = Callable[[Node], Widget]
 _CONTAINERS = {"Card", "Stack", "Form", "FormControl", "Buttons"}
 _TEXT = {
     "CardHeader": "title",
+    "InlineHeader": "heading",
+    "TextCallout": "title",
     "TextContent": "text",
     "Text": "text",
     "Callout": "title",
@@ -145,11 +147,13 @@ class _OpenUIComponent(Vertical):
             size = _text(node.props.get("size"))
             self._caption.set_class(size.startswith("small"), "openui-text-small")
             self._caption.set_class(size.startswith("large"), "openui-text-large")
-        if node.name in {"Tag", "Callout"}:
+        if node.name == "TextCallout":
+            self.add_class("openui-callout")
+        if node.name in {"Tag", "Callout", "TextCallout"}:
             variant = _TONES.get(_text(node.props.get("variant")))
             for tone in set(_TONES.values()):
                 self.set_class(tone == variant, tone)
-        if node.name in {"CardHeader", "Callout"}:
+        if node.name in {"CardHeader", "InlineHeader", "Callout", "TextCallout"}:
             subtitle = _text(node.props.get("subtitle") or node.props.get("description"))
             if subtitle or self._secondary.is_mounted:
                 await self._mount_control(self._secondary)
