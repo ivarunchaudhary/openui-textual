@@ -94,7 +94,7 @@ Model or file → Stream → Runtime → component tree → Textual
 | Tools | Query dependencies and timed refresh, mutations, stale-result rejection |
 | Editing and functions | Completed patches, tree serialization, built-ins and registered Python callables |
 | Stored responses | `openui_textual.lang.messages` reads and writes OpenUI message envelopes. Replay and validation use the latest content section. |
-| Widget coverage | Stack, Card, CardHeader, TextContent, Callout, Tag, Form, FormControl, Input, Select, Button, Buttons, Tabs, Table, grouped and stacked BarChart, LineChart with step support, and PieChart as a horizontal bar chart |
+| Widget coverage | Stack, Card, CardHeader, InlineHeader, TextContent, Callout, TextCallout, Tag, RadioGroup (dropdown), CheckBoxGroup (multi-select list), Form, FormControl, Input, Select, Button, Buttons, Tabs, Table, grouped and stacked BarChart, LineChart with step support, and PieChart as a horizontal bar chart |
 
 Components outside the native mapping appear in a labeled container with any renderable children. Stack and Card support explicit gaps and start, center, and end alignment. Browser flex wrapping, distributed alignment, and natural line interpolation are outside the terminal mapping. Locale sorting uses Unicode collation keys, so ordering can differ from ECMAScript for some scripts. The core returns action events to the host. The chat command displays URL events and handles conversation events.
 
